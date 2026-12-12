@@ -1,0 +1,5 @@
+# Cupo dinámico global y tratamiento de rubros sobre tope
+
+**Estado:** Aceptado
+
+Solo los Compromisos Presupuestales respaldados y verificados cuentan en la Bolsa Total y habilitan saldo; los presentados o pendientes de revisión no cuentan. Los topes de los Rubros se calculan como un porcentaje de la Bolsa Total vigente de la Emergencia, aunque un Actor puede limitar el uso de su propio Compromiso Presupuestal a Rubros específicos según el documento de destinación. La suma de los porcentajes de Rubros no puede superar el 100 %; cualquier porcentaje no distribuido se muestra como reserva. Un Actor solo puede reducir o anular la porción aún no asignada de su Compromiso Presupuestal. Si una reducción válida de la Bolsa Total o del porcentaje deja un Rubro con asignaciones superiores a su nuevo tope, las asignaciones aprobadas se conservan, el Cupo Disponible pasa a cero y el Rubro queda `SOBRE TOPE (BLOQUEADO)` para nuevas Asignaciones hasta que el Coordinador reequilibre los porcentajes. Esta regla evita invalidar compromisos previos y, a la vez, impide ampliar el exceso; los cambios y sus motivos deben quedar en la Bitácora Auditable.
