@@ -22,6 +22,10 @@ _Avoid_: Administrador, superusuario, dueño
 Organización pública (obligatoria), patrimonio autónomo (como el Fondo Milagro), empresa privada, ONG o cooperante internacional (voluntarios) que compromete y ejecuta recursos propios o administrados dentro de la Emergencia.
 _Avoid_: Entidad, cliente, aportante, cuenta
 
+**Régimen Contractual Aplicable**:
+Conjunto de normas que rige una operación concreta según el Actor, el origen de los recursos, el objeto y la modalidad de contratación; determina qué verificaciones de Proveedor son legalmente obligatorias. Si no puede establecerse con certeza, la operación requiere Revisión Humana antes de concluir su validación legal.
+_Avoid_: Régimen único de la Emergencia, lista universal de requisitos
+
 **Compromiso Presupuestal**:
 Respaldo financiero acreditado mediante documento soporte (CDP, certificación fiduciaria o acta/convenio de donación), registrado por un Actor y aprobado por un usuario autorizado distinto de quien lo cargó; solo entonces acredita saldo e incrementa la Bolsa Total. Si está expresado en moneda extranjera, conserva ese monto original y un equivalente verificado en COP con su tasa, fuente y fecha.
 _Avoid_: Depósito, recarga, transferencia
@@ -69,7 +73,7 @@ Evaluación documentada que determina si un Proveedor es apto para un gasto espe
 _Avoid_: Certificación universal, aprobación de la compra
 
 **Estado de Validación**:
-Resultado de evaluar un Proveedor para un gasto específico: `VALIDADO` (sin restricción individual), `VALIDADO CON TOPE REDUCIDO` (elegible dentro de su Tope Individual), `PENDIENTE DE REVISIÓN HUMANA` (no asignable hasta resolver evidencia o señales inciertas) o `RECHAZADO` (inhabilidad legal o falsedad documental verificada, que bloquea nuevas asignaciones al Proveedor durante la Emergencia hasta corregirse).
+Resultado de evaluar un Proveedor para un gasto específico: `VALIDADO` (sin restricciones pendientes), `VALIDADO CON TOPE REDUCIDO` (elegible dentro de su Tope Individual), `PENDIENTE DE REVISIÓN HUMANA` (no asignable hasta resolver evidencia o señales inciertas) o `RECHAZADO` (inhabilidad legal aplicable y verificada o falsedad documental confirmada, que bloquea nuevas asignaciones al Proveedor durante la Emergencia hasta corregirse).
 Ningún Estado de Validación sustituye los controles propios de la Asignación ni autoriza el giro.
 _Avoid_: Semáforo, puntaje de riesgo
 
@@ -90,12 +94,16 @@ Proveedor con señales contextuales de riesgo —como constitución reciente, in
 _Avoid_: Proveedor ilegal, empresa fantasma
 
 **Bloqueo Duro**:
-Regla vinculante de control previo que impide de forma absoluta crear una Asignación o emitir una Autorización de Giro ante una violación legal, aritmética, de cupo o de autenticidad documental.
+Regla vinculante de control previo que impide crear una Asignación o emitir una Autorización de Giro ante una violación legal aplicable y verificada, aritmética, de cupo o de autenticidad documental; no admite excepciones.
 _Avoid_: Advertencia, alerta informativa
 
 **Alerta Preventiva**:
-Freno de control previo ante anomalías contextuales (como posible sobrecosto frente a históricos de SECOP o posible duplicidad territorial en el mismo municipio) que detiene la operación hasta registrar una justificación auditable o aprobación de excepción.
+Freno de control previo, limitado a una operación, ante anomalías contextuales (como posible sobrecosto, posible duplicidad de factura o duplicidad territorial) que la detiene hasta registrar una justificación auditable o una excepción aprobada por el Actor autorizado y el Coordinador. No convierte por sí sola al Proveedor en rechazado.
 _Avoid_: Error fatal, notificación pasiva
+
+**Duplicidad Confirmada de Factura**:
+Reutilización confirmada del mismo CUFE o documento tributario ya aplicado a otra operación, que bloquea la nueva operación sin implicar por sí sola el rechazo del Proveedor.
+_Avoid_: Posible duplicidad, similitud de factura
 
 **Posible Duplicidad Territorial**:
 Coincidencia entre Asignaciones activas de distintos Actores para una necesidad equivalente en el mismo municipio y en periodos de entrega que se solapan; genera una Alerta Preventiva, no un rechazo automático.
