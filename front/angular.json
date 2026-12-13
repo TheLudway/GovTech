@@ -59,7 +59,8 @@
         "serve": {
           "builder": "@angular/build:dev-server",
           "options": {
-            "proxyConfig": "proxy.conf.mjs"
+            "proxyConfig": "proxy.conf.mjs",
+            "allowedHosts": ["papel-aluminio.ludwigalvarado.me"]
           },
           "configurations": {
             "production": {
