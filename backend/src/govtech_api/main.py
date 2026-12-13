@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import asyncio
-import sqlite3
 from collections.abc import Callable
 from datetime import UTC, date, datetime
-from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Query
@@ -331,10 +329,7 @@ def create_app(
     # Actores y Compromiso Presupuestal: persistencia real en SQLite, no en memoria del proceso.
     # El parámetro por defecto (":memory:") mantiene aislados los tests; el entrypoint de
     # producción al final de este módulo pasa una ruta de archivo real.
-    _actor_db_path = actor_db_path or ":memory:"
-    if _actor_db_path != ":memory:":
-        FilePath(_actor_db_path).parent.mkdir(parents=True, exist_ok=True)
-    actor_repo = ActorRepository(sqlite3.connect(_actor_db_path, check_same_thread=False))
+    actor_repo = ActorRepository.conectar(actor_db_path or ":memory:")
     actor_service_holder: dict[str, ActorService] = {}
 
     def resolve_actor_service() -> ActorService:

@@ -3,7 +3,11 @@ from __future__ import annotations
 import sqlite3
 from collections.abc import Callable
 from datetime import date
+from pathlib import Path
+from typing import TypeVar
 from uuid import uuid4
+
+from pydantic import BaseModel
 
 from govtech_api.actores_schemas import (
     ActorDTO,
@@ -21,6 +25,8 @@ from govtech_api.bitacora import BitacoraAuditable
 
 _ESTADOS_FINALES: frozenset[EstadoCompromiso] = frozenset({"VERIFICADO", "RECHAZADO"})
 
+_ModeloDTO = TypeVar("_ModeloDTO", bound=BaseModel)
+
 
 class ActorRepository:
     """Persiste Actores y Compromisos Presupuestales en SQLite: no vive en memoria del proceso."""
@@ -36,31 +42,46 @@ class ActorRepository:
         )
         self._conn.commit()
 
-    def guardar_actor(self, actor: ActorDTO) -> None:
+    @classmethod
+    def conectar(cls, db_path: str) -> ActorRepository:
+        """Abre (y crea si falta) la base SQLite en `db_path`, o una efímera con `:memory:`."""
+        if db_path != ":memory:":
+            Path(db_path).parent.mkdir(parents=True, exist_ok=True)
+        return cls(sqlite3.connect(db_path, check_same_thread=False))
+
+    def _guardar(self, tabla: str, columnas: tuple[str, ...], valores: tuple[str, ...]) -> None:
+        marcadores = ", ".join("?" for _ in valores)
         self._conn.execute(
-            "INSERT OR REPLACE INTO actores (actor_id, datos) VALUES (?, ?)",
-            (actor.actor_id, actor.model_dump_json()),
+            f"INSERT OR REPLACE INTO {tabla} ({', '.join(columnas)}) VALUES ({marcadores})",
+            valores,
         )
         self._conn.commit()
+
+    def _obtener(
+        self, tabla: str, columna_id: str, id_valor: str, modelo: type[_ModeloDTO]
+    ) -> _ModeloDTO | None:
+        row = self._conn.execute(
+            f"SELECT datos FROM {tabla} WHERE {columna_id} = ?", (id_valor,)
+        ).fetchone()
+        return modelo.model_validate_json(row[0]) if row else None
+
+    def guardar_actor(self, actor: ActorDTO) -> None:
+        self._guardar("actores", ("actor_id", "datos"), (actor.actor_id, actor.model_dump_json()))
 
     def obtener_actor(self, actor_id: str) -> ActorDTO | None:
-        row = self._conn.execute(
-            "SELECT datos FROM actores WHERE actor_id = ?", (actor_id,)
-        ).fetchone()
-        return ActorDTO.model_validate_json(row[0]) if row else None
+        return self._obtener("actores", "actor_id", actor_id, ActorDTO)
 
     def guardar_compromiso(self, compromiso: CompromisoPresupuestalDTO) -> None:
-        self._conn.execute(
-            "INSERT OR REPLACE INTO compromisos (compromiso_id, actor_id, datos) VALUES (?, ?, ?)",
+        self._guardar(
+            "compromisos",
+            ("compromiso_id", "actor_id", "datos"),
             (compromiso.compromiso_id, compromiso.actor_id, compromiso.model_dump_json()),
         )
-        self._conn.commit()
 
     def obtener_compromiso(self, compromiso_id: str) -> CompromisoPresupuestalDTO | None:
-        row = self._conn.execute(
-            "SELECT datos FROM compromisos WHERE compromiso_id = ?", (compromiso_id,)
-        ).fetchone()
-        return CompromisoPresupuestalDTO.model_validate_json(row[0]) if row else None
+        return self._obtener(
+            "compromisos", "compromiso_id", compromiso_id, CompromisoPresupuestalDTO
+        )
 
     def listar_compromisos_actor(self, actor_id: str) -> list[CompromisoPresupuestalDTO]:
         rows = self._conn.execute(
