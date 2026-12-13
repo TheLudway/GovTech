@@ -1,4 +1,5 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal } from '@angular/core';
+import { ActoresApiService } from '../actores/actores-api.service';
 import { AuthService } from '../auth/auth.service';
 import { TipoEvento } from '../bitacora/bitacora';
 import { BitacoraService } from '../bitacora/bitacora.service';
@@ -23,10 +24,9 @@ import {
   aplicarQuitar,
   aplicarReasignacion,
   bolsaTotal,
-  calcularLineas,
+  calcularLinea,
   cop,
   pct,
-  resumen,
   rubrosQuePasanASobreTope,
   sumaPb,
   tope,
@@ -99,8 +99,15 @@ export class RubrosStore {
   private readonly bitacora = inject(BitacoraService);
   private readonly emergencias = inject(EmergenciasStore);
   private readonly catalogo = inject(CatalogoStore);
+  private readonly actoresApi = inject(ActoresApiService);
 
   private readonly _configs = signal<Record<string, ConfigPresupuestal>>(leerJson(STORAGE_PRESUPUESTO, {}));
+  /**
+   * Bolsa Total real del backend (#24), para la Emergencia seleccionada. `null` mientras no se ha
+   * podido consultar (o todavía no hay Emergencia): en ese caso se usa la suma de los Compromisos
+   * simulados localmente, igual que antes. Se actualiza sola al cambiar de Emergencia.
+   */
+  private readonly _bolsaTotalReal = signal<number | null>(null);
 
   readonly emergencia = this.emergencias.seleccionada;
   readonly config = computed(() => {
@@ -109,16 +116,37 @@ export class RubrosStore {
   });
   readonly rubros = computed(() => {
     const c = this.config();
-    return c
-      ? calcularLineas(c).map((l) => {
-          const r = this.catalogo.rubros().find((x) => x.codigo === l.codigo);
-          return { ...l, nombre: r?.nombre ?? l.codigo, descripcion: r?.descripcion ?? '', inactivo: r?.estado === 'INACTIVO' };
-        })
-      : [];
+    if (!c) return [];
+    const bolsa = this.bolsaVigente(c);
+    return c.lineas.map((l) => {
+      const calc = calcularLinea(bolsa, l);
+      const r = this.catalogo.rubros().find((x) => x.codigo === l.codigo);
+      return { ...calc, nombre: r?.nombre ?? l.codigo, descripcion: r?.descripcion ?? '', inactivo: r?.estado === 'INACTIVO' };
+    });
   });
+  // Reimplementa resumen() de rubros.domain.ts sustituyendo la Bolsa Total local por la real del
+  // backend cuando está disponible, sin tocar esa función pura ni sus pruebas (rubros.domain.spec.ts).
   readonly resumen = computed(() => {
     const c = this.config();
-    return c ? resumen(c) : null;
+    if (!c) return null;
+    const bolsa = this.bolsaVigente(c);
+    const lineas = c.lineas.map((l) => calcularLinea(bolsa, l));
+    const distribuidoPb = sumaPb(c.lineas);
+    const reservaPb = MAX_PB - distribuidoPb;
+    return {
+      bolsaTotal: bolsa,
+      presentado: c.compromisos.filter((x) => x.estado === 'PRESENTADO').reduce((s, x) => s + x.monto, 0),
+      compromisosVerificados: c.compromisos.filter((x) => x.estado === 'VERIFICADO').length,
+      distribuidoPb,
+      reservaPb,
+      reservaMonto: reservaPb > 0 ? tope(bolsa, reservaPb) : 0,
+      totalTopes: lineas.reduce((s, l) => s + l.tope, 0),
+      totalAsignado: lineas.reduce((s, l) => s + l.asignado, 0),
+      totalCupo: lineas.reduce((s, l) => s + l.cupo, 0),
+      rubrosSobreTope: lineas.filter((l) => l.estado === 'SOBRE_TOPE').length,
+      rubrosCercaDelTope: lineas.filter((l) => l.cercaDelTope).length,
+      superaCien: distribuidoPb > MAX_PB,
+    };
   });
   readonly compromisos = computed(() => this.config()?.compromisos ?? []);
   /** Rubros activos del catálogo que aún no están en esta emergencia. */
@@ -128,6 +156,30 @@ export class RubrosStore {
   });
   /** Solo el Coordinador define rubros y reasigna porcentajes (GLOSSARY.md). */
   readonly puedeEditar = computed(() => this.auth.usuario()?.perfil === 'coordinador');
+
+  constructor() {
+    // Al cambiar de Emergencia, consulta su Bolsa Total real. Si falla (sin backend, sin red, aún
+    // no migrado), se queda en `null` y rubros()/resumen() siguen con la suma local de Compromisos.
+    effect(() => {
+      const id = this.emergencia()?.id;
+      if (!id) {
+        this._bolsaTotalReal.set(null);
+        return;
+      }
+      this.actoresApi.bolsaTotal(id).then(
+        (bolsa) => {
+          if (this.emergencia()?.id === id) this._bolsaTotalReal.set(bolsa);
+        },
+        () => {
+          if (this.emergencia()?.id === id) this._bolsaTotalReal.set(null);
+        },
+      );
+    });
+  }
+
+  private bolsaVigente(c: ConfigPresupuestal): number {
+    return this._bolsaTotalReal() ?? bolsaTotal(c.compromisos);
+  }
 
   tieneConfig(emergenciaId: string): boolean {
     return emergenciaId in this._configs();
