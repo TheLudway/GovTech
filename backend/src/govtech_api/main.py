@@ -9,6 +9,8 @@ from fastapi import FastAPI, HTTPException, Path, Query
 
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
 from govtech_api.classifier import FECHA_SISMO, construir_listado_con_polars
+from govtech_api.control_previo import ControlPrevioService
+from govtech_api.control_previo_routes import create_control_previo_router
 from govtech_api.croma_gateway import CromaGateway, CromaUpstreamError, HttpCromaGateway
 from govtech_api.schemas import (
     DetalleProcesoBiddersResponse,
@@ -37,6 +39,16 @@ def create_app(
         if "instance" not in gateway_holder:
             gateway_holder["instance"] = HttpCromaGateway()
         return gateway_holder["instance"]
+
+    service_holder: dict[str, ControlPrevioService] = {}
+
+    def resolve_control_previo_service() -> ControlPrevioService:
+        if "instance" not in service_holder:
+            service_holder["instance"] = ControlPrevioService(
+                croma_gateway=resolve_gateway(),
+                today=get_today,
+            )
+        return service_holder["instance"]
 
     application = FastAPI(
         title="GovTech — Gasto de la Emergencia con Control Previo (API CROMA)",
@@ -202,6 +214,8 @@ def create_app(
                 detail=f"Proceso '{proceso_id}' no encontrado en CROMA SECOP.",
             )
         return detalle
+
+    application.include_router(create_control_previo_router(resolve_control_previo_service))
 
     return application
 

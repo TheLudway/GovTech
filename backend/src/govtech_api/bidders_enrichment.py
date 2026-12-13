@@ -144,6 +144,8 @@ async def _enriquecer_un_bidder(
     alertas: list[str] = []
     verificaciones: list[VerificacionFuenteDTO] = []
     fallo_fuente = False
+    requiere_revision = False
+    regimen_aplicable_determinado = False
     fecha_consulta = today.isoformat()
 
     # Consultas en paralelo sobre fuentes oficiales vía CROMA
@@ -165,12 +167,13 @@ async def _enriquecer_un_bidder(
     codigos_ciiu: list[str] = []
     documentos_pep_a_consultar: list[str] = []
     rues_matched = False
+    rues_respuesta_ambigua = False
 
     if incluir_rues_live:
         res_rues = mapa_res["rues"]
         if isinstance(res_rues, BaseException):
             fallo_fuente = True
-            alertas.append(f"Falla de fuente externa RUES (ADR-0004): {res_rues}")
+            alertas.append("Falla de fuente externa RUES (ADR-0004); requiere revisión humana.")
             verificaciones.append(
                 VerificacionFuenteDTO(
                     fuente="RUES",
@@ -180,25 +183,60 @@ async def _enriquecer_un_bidder(
                     fecha_consulta=fecha_consulta,
                     fecha_dato_fuente=None,
                     resultado="FALLA_FUENTE",
-                    detalle=str(res_rues),
+                    detalle=None,
+                )
+            )
+        elif not isinstance(res_rues, dict) or not isinstance(res_rues.get("found"), bool):
+            fallo_fuente = True
+            alertas.append("Respuesta RUES incompleta o ambigua; requiere revisión humana.")
+            verificaciones.append(
+                VerificacionFuenteDTO(
+                    fuente="RUES",
+                    metodo="CROMA_API",
+                    endpoint=ENDPOINT_RUES,
+                    documento_consultado=doc,
+                    fecha_consulta=fecha_consulta,
+                    fecha_dato_fuente=None,
+                    resultado="FALLA_FUENTE",
+                    detalle=None,
                 )
             )
         else:
             encontrado = (
-                isinstance(res_rues, dict) and res_rues.get("found") and isinstance(res_rues.get("entity"), dict)
+                res_rues["found"] and isinstance(res_rues.get("entity"), dict)
             )
+            if res_rues["found"] and not encontrado:
+                fallo_fuente = True
+                rues_respuesta_ambigua = True
+                alertas.append("Respuesta RUES incompleta o ambigua; requiere revisión humana.")
             if encontrado:
                 rues_matched = True
                 ent = res_rues["entity"]
-                estado_matricula = str(ent.get("registration_status") or "").upper() or None
+                estado_raw = ent.get("registration_status")
+                if not isinstance(estado_raw, str) or not estado_raw.strip():
+                    fallo_fuente = True
+                    rues_respuesta_ambigua = True
+                    alertas.append("Estado de matrícula RUES ausente o ambiguo; requiere revisión humana.")
+                estado_matricula = (
+                    estado_raw.strip().upper() if isinstance(estado_raw, str) and estado_raw.strip() else None
+                )
                 fecha_constitucion = str(ent.get("registration_date") or "") or None
+                if estado_matricula == "ACTIVA":
+                    alertas.append(
+                        "RUES reporta matrícula ACTIVA; esto no acredita renovación vigente. "
+                        "Confirmar si la renovación aplica según el régimen de esta operación."
+                    )
                 if fecha_constitucion and fecha_constitucion >= FECHA_SISMO:
+                    requiere_revision = True
                     creada_post_sismo = True
                     alertas.append(
                         f"Proveedor constituido después del sismo ({fecha_constitucion} >= {FECHA_SISMO})."
                     )
                 if estado_matricula and estado_matricula != "ACTIVA":
-                    alertas.append(f"Matrícula mercantil RUES en estado {estado_matricula}.")
+                    requiere_revision = True
+                    alertas.append(
+                        f"Estado de matrícula RUES {estado_matricula}: requiere confirmación legal; no es bloqueo automático."
+                    )
 
                 for campo in ("primary_activity", "secondary_activity", "ciiu_3", "ciiu_4"):
                     cod = extraer_codigo_ciiu(ent.get(campo))
@@ -223,7 +261,13 @@ async def _enriquecer_un_bidder(
                     documento_consultado=doc,
                     fecha_consulta=fecha_consulta,
                     fecha_dato_fuente=fecha_constitucion,
-                    resultado="CONSULTADA" if encontrado else "NO_ENCONTRADO",
+                    resultado=(
+                        "FALLA_FUENTE"
+                        if rues_respuesta_ambigua
+                        else "CONSULTADA"
+                        if encontrado
+                        else "NO_ENCONTRADO"
+                    ),
                     detalle=None,
                 )
             )
@@ -233,6 +277,7 @@ async def _enriquecer_un_bidder(
 
     ciiu_coherente = evaluar_coherencia_ciiu(rubro_id, codigos_ciiu)
     if ciiu_coherente is False and ciiu_principal:
+        requiere_revision = True
         alertas.append(
             f"Actividad económica CIIU {ciiu_principal} no guarda coherencia con el Rubro {rubro_id}."
         )
@@ -241,7 +286,7 @@ async def _enriquecer_un_bidder(
     res_prof = mapa_res["secop_profile"]
     if isinstance(res_prof, BaseException):
         fallo_fuente = True
-        alertas.append(f"Falla de fuente externa SECOP Profile (ADR-0004): {res_prof}")
+        alertas.append("Falla de fuente externa SECOP Profile (ADR-0004); requiere revisión humana.")
         verificaciones.append(
             VerificacionFuenteDTO(
                 fuente="SECOP_PERFIL",
@@ -251,16 +296,31 @@ async def _enriquecer_un_bidder(
                 fecha_consulta=fecha_consulta,
                 fecha_dato_fuente=None,
                 resultado="FALLA_FUENTE",
-                detalle=str(res_prof),
+                detalle=None,
             )
         )
     else:
-        if isinstance(res_prof, dict):
-            as_contractor = res_prof.get("as_contractor")
-            if isinstance(as_contractor, dict):
-                contratos_previos = int(as_contractor.get("contracts") or 0)
-            else:
-                contratos_previos = 0
+        profile_found = isinstance(res_prof, dict) and isinstance(res_prof.get("found"), bool)
+        as_contractor = res_prof.get("as_contractor") if isinstance(res_prof, dict) else None
+        contract_count = as_contractor.get("contracts") if isinstance(as_contractor, dict) else None
+        profile_valid = profile_found and (
+            res_prof["found"] is False
+            or (
+                isinstance(contract_count, int)
+                and not isinstance(contract_count, bool)
+                and contract_count >= 0
+            )
+        )
+        if profile_valid:
+            contratos_previos = contract_count if res_prof["found"] else 0
+            if contratos_previos == 0:
+                alertas.append(
+                    "SECOP no muestra contratos previos; no prueba ausencia de experiencia. "
+                    "Puede acreditarse experiencia alternativa y requiere verificación."
+                )
+        else:
+            fallo_fuente = True
+            alertas.append("Respuesta SECOP Profile incompleta o ambigua; requiere revisión humana.")
         verificaciones.append(
             VerificacionFuenteDTO(
                 fuente="SECOP_PERFIL",
@@ -269,7 +329,7 @@ async def _enriquecer_un_bidder(
                 documento_consultado=doc,
                 fecha_consulta=fecha_consulta,
                 fecha_dato_fuente=None,
-                resultado="CONSULTADA",
+                resultado="CONSULTADA" if profile_valid else "FALLA_FUENTE",
                 detalle=None,
             )
         )
@@ -278,7 +338,7 @@ async def _enriquecer_un_bidder(
     res_sanc = mapa_res["secop_sanctions"]
     if isinstance(res_sanc, BaseException):
         fallo_fuente = True
-        alertas.append(f"Falla de fuente externa SECOP Sanciones (ADR-0004): {res_sanc}")
+        alertas.append("Falla de fuente externa SECOP Sanciones (ADR-0004); requiere revisión humana.")
         verificaciones.append(
             VerificacionFuenteDTO(
                 fuente="SECOP_SANCIONES",
@@ -288,19 +348,32 @@ async def _enriquecer_un_bidder(
                 fecha_consulta=fecha_consulta,
                 fecha_dato_fuente=None,
                 resultado="FALLA_FUENTE",
-                detalle=str(res_sanc),
+                detalle=None,
             )
         )
     else:
-        if isinstance(res_sanc, dict):
-            results_sanc = res_sanc.get("results")
-            sanciones_total = (
-                int(res_sanc["total"])
-                if isinstance(res_sanc.get("total"), int)
-                else (len(results_sanc) if isinstance(results_sanc, list) else 0)
+        results_sanc = res_sanc.get("results") if isinstance(res_sanc, dict) else None
+        total_sanc = res_sanc.get("total") if isinstance(res_sanc, dict) else None
+        sanctions_valid = isinstance(res_sanc, dict) and (
+            (isinstance(total_sanc, int) and not isinstance(total_sanc, bool) and total_sanc >= 0)
+            or isinstance(results_sanc, list)
+        )
+        if sanctions_valid:
+            sanciones_total = max(
+                total_sanc
+                if isinstance(total_sanc, int) and not isinstance(total_sanc, bool)
+                else 0,
+                len(results_sanc) if isinstance(results_sanc, list) else 0,
             )
             if sanciones_total > 0:
-                alertas.append(f"Registra {sanciones_total} multa(s) o sanción(es) contractual(es) en SECOP.")
+                requiere_revision = True
+                alertas.append(
+                    "SECOP presenta una coincidencia de sanciones; identidad, estado y efecto jurídico "
+                    "requieren revisión humana."
+                )
+        else:
+            fallo_fuente = True
+            alertas.append("Respuesta SECOP Sanciones incompleta o ambigua; requiere revisión humana.")
         verificaciones.append(
             VerificacionFuenteDTO(
                 fuente="SECOP_SANCIONES",
@@ -309,7 +382,7 @@ async def _enriquecer_un_bidder(
                 documento_consultado=doc,
                 fecha_consulta=fecha_consulta,
                 fecha_dato_fuente=None,
-                resultado="CONSULTADA",
+                resultado="CONSULTADA" if sanctions_valid else "FALLA_FUENTE",
                 detalle=None,
             )
         )
@@ -323,7 +396,7 @@ async def _enriquecer_un_bidder(
         if isinstance(res_pep, BaseException):
             fallo_fuente = True
             es_pep = None
-            alertas.append(f"Falla de fuente externa Función Pública PEP (ADR-0004): {res_pep}")
+            alertas.append("Falla de fuente externa Función Pública PEP (ADR-0004); requiere revisión humana.")
             verificaciones.append(
                 VerificacionFuenteDTO(
                     fuente="PEP",
@@ -333,12 +406,27 @@ async def _enriquecer_un_bidder(
                     fecha_consulta=fecha_consulta,
                     fecha_dato_fuente=None,
                     resultado="FALLA_FUENTE",
-                    detalle=str(res_pep),
+                    detalle=None,
                 )
             )
             continue
-        if isinstance(res_pep, dict) and (bool(res_pep.get("exposed_now")) or bool(res_pep.get("related_to_exposed_now"))):
+        pep_valid = isinstance(res_pep, dict) and isinstance(res_pep.get("found"), bool)
+        if pep_valid and res_pep["found"]:
+            pep_valid = isinstance(res_pep.get("exposed_now"), bool) and isinstance(
+                res_pep.get("related_to_exposed_now"), bool
+            )
+        if not pep_valid:
+            fallo_fuente = True
+            es_pep = None
+            alertas.append("Respuesta PEP incompleta o ambigua; requiere revisión humana.")
+        elif res_pep["found"] and (
+            res_pep["exposed_now"] or res_pep["related_to_exposed_now"]
+        ):
             es_pep = True
+            requiere_revision = True
+            alertas.append(
+                "PEP o posible vínculo reportado; identidad, vigencia y efecto requieren revisión humana."
+            )
         verificaciones.append(
             VerificacionFuenteDTO(
                 fuente="PEP",
@@ -347,27 +435,25 @@ async def _enriquecer_un_bidder(
                 documento_consultado=pep_doc,
                 fecha_consulta=fecha_consulta,
                 fecha_dato_fuente=None,
-                resultado="CONSULTADA",
+                resultado="CONSULTADA" if pep_valid else "FALLA_FUENTE",
                 detalle=None,
             )
         )
 
-    if es_pep is True:
+    if not regimen_aplicable_determinado:
         alertas.append(
-            "Representante o proponente figura como Persona Expuesta Políticamente (PEP) o vinculado familiar vigente."
+            "Régimen legal aplicable no está modelado para esta operación; requiere revisión humana "
+            "antes de considerar validada la habilitación del proveedor."
         )
 
-    # Determinación de estado_fuentes y veredicto respetando ADR-0004:
-    # un proponente nunca queda VALIDADO sin una coincidencia verificada en RUES.
+    # No se infiere un régimen legal ni se bloquea por alertas sin evidencia habilitante.
     veredicto: VeredictoControlPrevio
-    if estado_matricula and estado_matricula not in ("ACTIVA",):
-        veredicto = "BLOQUEO_DURO"
-    elif fallo_fuente:
+    if fallo_fuente:
         veredicto = "PENDIENTE_REVISION_HUMANA"
     elif not incluir_rues_live or not rues_matched:
         veredicto = "PENDIENTE_REVISION_HUMANA"
-    elif creada_post_sismo or ciiu_coherente is False or (sanciones_total or 0) > 0 or es_pep is True:
-        veredicto = "ALERTA_PREVENTIVA"
+    elif requiere_revision or not regimen_aplicable_determinado:
+        veredicto = "PENDIENTE_REVISION_HUMANA"
     else:
         veredicto = "VALIDADO"
 
