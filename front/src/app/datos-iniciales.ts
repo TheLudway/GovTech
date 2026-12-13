@@ -3,6 +3,7 @@ import { BitacoraService } from './bitacora/bitacora.service';
 import { leerJson } from './comun';
 import { EMERGENCIA_DEMO } from './emergencias/emergencias.domain';
 import { EmergenciasStore } from './emergencias/emergencias.store';
+import { PrefacturaStore } from './facturas/prefactura.store';
 import { CatalogoStore } from './rubros/catalogo.store';
 import { esEstadoV1 } from './rubros/rubros.domain';
 import { RubrosStore, STORAGE_RUBROS_V1 } from './rubros/rubros.store';
@@ -20,6 +21,7 @@ export class DatosIniciales {
   private readonly catalogo = inject(CatalogoStore);
   private readonly rubros = inject(RubrosStore);
   private readonly bitacora = inject(BitacoraService);
+  private readonly prefacturas = inject(PrefacturaStore);
   private promesa?: Promise<void>;
 
   cargar(): Promise<void> {
@@ -32,6 +34,7 @@ export class DatosIniciales {
     this.emergencias.reemplazarTodo([]);
     this.catalogo.reemplazarTodo([]);
     this.rubros.reemplazarTodo({});
+    this.prefacturas.reiniciar();
     localStorage.setItem(MARCA_MIGRACION, JSON.stringify({ ejecutadaEn: new Date().toISOString(), origen: 'reinicio' }));
     this.promesa = undefined;
     await this.cargar();

@@ -1,0 +1,222 @@
+@let emergencia = emergencias.seleccionada();
+
+@if (!emergencia) {
+  <div class="card"><div class="card-body text-center py-5">
+    <p class="text-body-secondary">Primero hay que elegir la emergencia a la que pertenece la prefactura.</p>
+    <a routerLink="/rubros" class="btn btn-primary">Ir a Rubros y topes</a>
+  </div></div>
+} @else {
+  <div class="alert alert-demo d-flex align-items-start gap-2 mb-4" role="note">
+    <i class="bi bi-info-circle"></i>
+    <div>
+      <strong>Esto es una prefactura, no una factura.</strong> El servicio lee el PDF y lo valida contra RUES, DIAN y SECOP,
+      pero la factura solo existe cuando su CUFE se verifica ante la DIAN. Nada se gira por esta vía: las decisiones
+      del servicio son preliminares. Del PDF solo se guardan el nombre, el tamaño y la huella SHA-256; el archivo no se almacena.
+    </div>
+  </div>
+
+  <div class="barra-contexto">
+    <span class="contexto-registro" [attr.title]="emergencia.nombre"><i class="bi bi-link-45deg"></i> {{ emergencia.nombre }}</span>
+    <span><small>Rubros de la emergencia</small> {{ rubros().length }}</span>
+    <span><small>Prefacturas</small> {{ store.deLaEmergencia().length }}</span>
+  </div>
+
+  <div class="guia" role="note">
+    <i class="bi bi-signpost-2"></i>
+    <div><strong>Qué hacer ahora</strong><p class="mb-0">{{ guia() }}</p></div>
+  </div>
+
+  @if (error(); as e) {
+    <div class="alert alert-danger" role="alert">{{ e }}</div>
+  }
+
+  @if (guardada(); as g) {
+    <div class="alert alert-success resultado" role="status">
+      <i class="bi bi-check2-circle"></i>
+      <div class="flex-grow-1">
+        Prefactura <strong>{{ g.id }}</strong> guardada ({{ g.datos.numero_factura }} · {{ g.datos.monto_total | copCorto }}).
+        Decisión del servicio: <strong>{{ DECISIONES[g.resultado.decision_definitiva].etiqueta }}</strong>.
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="guardada.set(null)"></button>
+    </div>
+  }
+
+  @if (!store.puedeCargar()) {
+    <div class="alert alert-light border small"><i class="bi bi-eye"></i> Solo el Proveedor o el Coordinador cargan prefacturas. Aquí puedes consultarlas.</div>
+  } @else if (fase() !== 'resultado') {
+    <!-- Paso: elegir PDF y rubro -->
+    <section class="card mb-4">
+      <div class="card-body">
+        <h2 class="h6 mb-3"><i class="bi bi-upload"></i> Cargar prefactura</h2>
+        <div class="row g-3">
+          <div class="col-12 col-lg-6">
+            <label class="form-label" for="f-pdf">PDF de la factura</label>
+            <input id="f-pdf" type="file" accept="application/pdf,.pdf" class="form-control" (change)="elegirPdf($event)"
+              [disabled]="fase() === 'procesando'" aria-label="PDF de la factura" />
+            <div class="form-text">Máximo {{ PDF_MAX_MB }} MB.</div>
+            @if (leyendo()) {
+              <div class="small mt-2"><span class="spinner-border spinner-border-sm"></span> Leyendo el archivo…</div>
+            }
+            @if (pdf(); as p) {
+              <div class="soporte-meta mt-2 small">
+                <i class="bi bi-file-earmark-pdf text-danger"></i> <strong>{{ p.nombre }}</strong> · {{ p.tamanoBytes / 1024 | number: '1.0-0' }} KB
+                <div class="font-monospace text-body-secondary text-break">SHA-256 {{ p.sha256.slice(0, 32) }}…</div>
+              </div>
+            }
+          </div>
+          <div class="col-12 col-lg-6" [formGroup]="form">
+            <label class="form-label" for="f-rubro">Rubro al que corresponde</label>
+            <select id="f-rubro" class="form-select" formControlName="rubro" [attr.disabled]="fase() === 'procesando' ? '' : null">
+              <option value="">Elige un rubro</option>
+              @for (r of rubros(); track r.codigo) {
+                <option [value]="r.codigo">{{ r.nombre }} · disponible {{ r.cupo | copCorto }}</option>
+              }
+            </select>
+            @if (!rubros().length) {
+              <div class="form-text text-warning-emphasis">Esta emergencia aún no tiene rubros. Configúralos en Rubros y topes.</div>
+            }
+          </div>
+        </div>
+        <div class="d-flex justify-content-end mt-3">
+          <button type="button" class="btn btn-primary" (click)="procesar()" [disabled]="!puedeProcesar() || fase() === 'procesando'">
+            @if (fase() === 'procesando') {
+              <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span> Procesando…
+            } @else {
+              <i class="bi bi-cpu"></i> Procesar prefactura
+            }
+          </button>
+        </div>
+      </div>
+    </section>
+  }
+
+  <!-- Paso: resultado del servicio y confirmación -->
+  @if (fase() === 'resultado' && respuesta(); as r) {
+    @let d = r.datos_ocr;
+    @let v = r.resultado_validacion;
+    @let dec = decision()!;
+    <section class="card mb-4">
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <h2 class="h6 mb-0 me-auto"><i class="bi bi-file-earmark-text"></i> Lo que leyó el servicio</h2>
+          <span class="badge rounded-pill {{ dec.clase }} fs-6"><i class="bi {{ dec.icono }}"></i> {{ dec.etiqueta }}</span>
+        </div>
+
+        <div class="registro-actual mb-3 small">
+          <strong>{{ v.decision_definitiva }}</strong> · {{ dec.nota }}
+          <div class="mt-1">{{ v.motivo_decision }}</div>
+          @if (v.observaciones && v.observaciones !== v.motivo_decision) {
+            <div class="text-body-secondary mt-1">{{ v.observaciones }}</div>
+          }
+        </div>
+
+        <div class="row g-3">
+          <div class="col-12 col-lg-7">
+            <dl class="row small mb-0 datos-emergencia">
+              <dt class="col-5">Emisor</dt>
+              <dd class="col-7">{{ d.razon_social_emisor }}<div class="text-body-secondary">NIT {{ d.nit_emisor }}</div></dd>
+              <dt class="col-5">Factura</dt>
+              <dd class="col-7">{{ d.numero_factura }} · emitida el {{ d.fecha_emision }}</dd>
+              <dt class="col-5">Concepto</dt>
+              <dd class="col-7">{{ d.concepto_o_rubro }}</dd>
+              <dt class="col-5">Departamento</dt>
+              <dd class="col-7">{{ d.departamento }}</dd>
+              <dt class="col-5">CUFE</dt>
+              <dd class="col-7">
+                @if (d.cufe && d.cufe !== 'NO_APLICABLE') {
+                  <span class="font-monospace text-break">{{ d.cufe }}</span>
+                  <div class="text-body-secondary">Sin verificar ante la DIAN.</div>
+                } @else {
+                  <span class="text-body-secondary">No trae CUFE</span>
+                }
+              </dd>
+            </dl>
+          </div>
+          <div class="col-12 col-lg-5">
+            <div class="cifras">
+              <div [attr.title]="completo(d.monto_total)"><small>Monto de la factura</small><strong>{{ d.monto_total | copCorto }}</strong></div>
+              <div [attr.title]="completo(v.monto_aprobado_cop)"><small>Monto aprobado</small><strong>{{ v.monto_aprobado_cop | copCorto }}</strong></div>
+              <div [class.cifra-alerta]="v.sobrecosto_pct > 5"><small>Sobrecosto</small><strong>{{ v.sobrecosto_pct }} %</strong></div>
+              <div><small>Fuentes consultadas</small><strong>{{ v.fuentes_consultadas }} de 3</strong></div>
+            </div>
+            <div class="small text-body-secondary mt-2">RUES, DIAN y SECOP. @if (r.tiempo_procesamiento_segundos != null) { Tardó {{ r.tiempo_procesamiento_segundos }} s. }</div>
+          </div>
+        </div>
+
+        <hr />
+        <form [formGroup]="form" (submit)="$event.preventDefault(); guardar()">
+          <div class="mb-2 small">Rubro: <strong>{{ nombreRubro(form.controls.rubro.value) }}</strong></div>
+          <div class="form-check mb-3">
+            <input id="f-confirmada" type="checkbox" class="form-check-input" formControlName="confirmada" />
+            <label class="form-check-label" for="f-confirmada">
+              Confirmo que los datos leídos (emisor, número, monto y fecha) coinciden con mi factura.
+            </label>
+          </div>
+
+          @if (evaluacion(); as ev) {
+            @if (ev.advertencias.length) {
+              <div class="alert alert-warning">
+                @for (w of ev.advertencias; track w) {
+                  <div class="d-flex gap-2"><i class="bi bi-exclamation-triangle-fill"></i><span>{{ w }}</span></div>
+                }
+              </div>
+            }
+            @if (ev.errores.length) {
+              <ul class="lista-errores mb-3">
+                @for (er of ev.errores; track er) {
+                  <li><i class="bi bi-x-circle-fill"></i> {{ er }}</li>
+                }
+              </ul>
+            }
+          }
+
+          <div class="d-flex flex-wrap gap-2 justify-content-end">
+            <button type="button" class="btn btn-light" (click)="descartar()" [disabled]="guardando()">Descartar y subir otro PDF</button>
+            <button type="submit" class="btn btn-primary" [disabled]="guardando() || !!evaluacion()?.errores?.length">
+              @if (guardando()) {
+                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+              }
+              Guardar prefactura
+            </button>
+          </div>
+          <div class="form-text text-end"><i class="bi bi-journal-text"></i> Queda registrado en la bitácora.</div>
+        </form>
+      </div>
+    </section>
+  }
+
+  <!-- Listado -->
+  <section class="card">
+    <div class="card-header py-3">
+      <h2 class="h6 mb-0">Prefacturas de esta emergencia</h2>
+      <small class="text-body-secondary">{{ store.puedeCargar() && !store.deLaEmergencia().length ? '' : 'El Proveedor ve solo las suyas.' }}</small>
+    </div>
+    <div class="table-responsive">
+      <table class="table align-middle mb-0 tabla-rubros">
+        <thead>
+          <tr><th>Prefactura</th><th>Emisor</th><th>Factura</th><th>Rubro</th><th class="text-end">Monto</th><th>Decisión del servicio</th><th>CUFE</th><th>Cargada</th></tr>
+        </thead>
+        <tbody>
+          @for (p of store.deLaEmergencia(); track p.id) {
+            @let dc = DECISIONES[p.resultado.decision_definitiva];
+            <tr [attr.data-prefactura]="p.id">
+              <td><code>{{ p.id }}</code><div><span class="badge rounded-pill text-bg-light border">Prefactura</span></div></td>
+              <td class="small">{{ p.datos.razon_social_emisor }}<div class="text-body-secondary">NIT {{ p.datos.nit_emisor }}</div></td>
+              <td class="small">{{ p.datos.numero_factura }}<div class="text-body-secondary">{{ p.datos.fecha_emision }}</div></td>
+              <td class="small">{{ nombreRubro(p.rubroCodigo) }}</td>
+              <td class="text-end text-nowrap" [attr.title]="completo(p.datos.monto_total)">{{ p.datos.monto_total | copCorto }}</td>
+              <td>
+                <span class="badge rounded-pill {{ dc.clase }}"><i class="bi {{ dc.icono }}"></i> {{ dc.etiqueta }}</span>
+                <div class="small text-body-secondary">Aprobado {{ p.resultado.monto_aprobado_cop | copCorto }}</div>
+              </td>
+              <td class="small">{{ p.tieneCufe ? 'Sin verificar' : 'No trae' }}</td>
+              <td class="small">{{ p.cargadaEn | date: 'short' }}<div class="text-body-secondary">{{ p.cargadaPor }}</div></td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="text-center text-body-secondary py-4">Todavía no hay prefacturas para esta emergencia.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </section>
+}

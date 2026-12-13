@@ -45,6 +45,7 @@ también hará falta ese backend.
 | `src/app/rubros/rubros.domain.ts` | Reglas de topes por emergencia, en funciones puras para poder moverlas al backend. |
 | `src/app/rubros/rubros.store.ts` | Configuración presupuestal por emergencia: compromisos, rubros asociados, excepción al 100 % y bitácora. |
 | `src/app/rubros/rubros.page.*`, `compromisos-card.ts`, `catalogo-card.ts` | Pantalla de Rubros y topes. |
+| `src/app/facturas/` | Carga de prefacturas: servicio de la API, reglas, almacenamiento y pantalla. |
 | `src/app/datos-iniciales.ts` | Datos de demostración y migración única desde `govtech_rubros_v1`. |
 | `src/app/bitacora/` | Bitácora de solo anexado con cadena SHA-256 (ADR 0002), filtrable por emergencia. |
 
@@ -77,6 +78,19 @@ también hará falta ese backend.
   dice "Qué hacer ahora" y, tras cada acción, muestra el resultado, resalta lo cambiado y ofrece el siguiente paso.
   Los montos se muestran en millones ($ 118.000 M); el valor exacto aparece al pasar el mouse.
 - Todo se guarda en `localStorage` del navegador; en producción debe ir al backend.
+## Prefacturas (pieza 5, parcial)
+
+- El Proveedor (o el Coordinador en su nombre) sube el PDF de su factura en **Prefacturas**. El front llama a
+  `POST /api/factura/procesar` (OCR + Groq + RUES/DIAN/SECOP) y muestra lo que leyó y la decisión del servicio.
+- Es una **prefactura**, no una factura: sin CUFE verificado ante la DIAN no pasa a factura (GLOSSARY.md). Nada se gira por esta vía.
+- Las decisiones se muestran con el vocabulario del glosario: `NO_APROBADO` = Bloqueo duro, `APROBADO_CON_TOPE` = Alerta preventiva,
+  `SOLICITUD_COORDINADOR` = Revisión humana, `APROBADO` = Sin alertas.
+- El proveedor elige el rubro de la emergencia seleccionada y confirma que los datos leídos coinciden con su factura antes de guardar.
+  Se rechazan duplicados (mismo PDF, mismo emisor y número, o mismo CUFE). El Proveedor ve solo sus prefacturas (ADR 0005).
+- Del PDF solo se guardan nombre, tamaño y huella SHA-256. Cada carga queda en la bitácora. Todo en `localStorage`.
+- **La llave de Groq** se define en `front/.env` (`GROQ_API_KEY`). El proxy la agrega al cuerpo de la petición; nunca llega al navegador.
+  Sin ella el servicio responde 400 "Falta el parámetro groq_api_key" y la pantalla lo explica.
+- Pendiente: verificar el CUFE ante la DIAN, la constancia de recibido y la revisión del Coordinador.
 ## Pruebas
 
 `npm test -- --watch=false`

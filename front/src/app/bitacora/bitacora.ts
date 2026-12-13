@@ -29,7 +29,9 @@ export type TipoEvento =
   | 'RUBRO_REASIGNACION'
   | 'RUBRO_DESASOCIADO'
   | 'EXCEPCION_100_REGISTRADA'
-  | 'EXCEPCION_100_CERRADA';
+  | 'EXCEPCION_100_CERRADA'
+  // Facturas
+  | 'PREFACTURA_CARGADA';
 
 export interface EntradaBitacora {
   seq: number;
