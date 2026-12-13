@@ -10,9 +10,16 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
 from govtech_api.classifier import FECHA_SISMO, construir_listado_con_polars
 from govtech_api.croma_gateway import CromaGateway, CromaUpstreamError, HttpCromaGateway
+from govtech_api.pdf_processor import extraer_datos_ocr_pdf, ejecutar_motor_validacion
+from govtech_api.pdf_schemas import (
+    SolicitudProcesarPDF,
+    DatosOCR,
+    ResultadoValidacion,
+    RespuestaProcesamientoPDF,
+)
 from govtech_api.schemas import (
-    DetalleProcesoBiddersResponse,
     ListadoProcesosEmergenciaResponse,
+    DetalleProcesoBiddersResponse,
     NivelEmergencia,
 )
 
@@ -203,8 +210,111 @@ def create_app(
             )
         return detalle
 
+    # NUEVO ENDPOINT: Procesamiento de factura PDF
+    @application.post(
+        "/api/factura/procesar",
+        tags=["Factura · Procesamiento y Auditoría"],
+        summary="Procesar factura PDF con OCR, validación y motor de reglas",
+    )
+    async def procesar_factura_pdf(
+        request: dict,
+    ) -> RespuestaProcesamientoPDF:
+        """Procesa una factura PDF mediante OCR, validación y motor de reglas."""
+        import json
+        import time
+        from fastapi import HTTPException
+
+        inicio_tiempo = time.time()
+
+        # 1. Obtener datos del cuerpo de la petición
+        try:
+            data = json.loads(json.dumps(request)) if isinstance(request, str) else request
+            pdf_base64 = data.get("pdf_base64", "")
+        except Exception:
+            raise HTTPException(status_code=400, detail="Cuerpo JSON inválido")
+
+        # 2. Verificar que sea un PDF Base64
+        if not pdf_base64:
+            raise HTTPException(
+                status_code=400,
+                detail="Falta el parámetro pdf_base64",
+            )
+
+        # 3. Decodificar PDF
+        import base64
+        try:
+            pdf_bytes = base64.b64decode(pdf_base64)
+        except Exception:
+            raise HTTPException(status_code=400, detail="PDF Base64 inválido")
+
+        if not pdf_bytes or len(pdf_bytes) == 0:
+            raise HTTPException(status_code=400, detail="PDF vacío")
+
+        # 4. Ejecutar extracción OCR + Groq
+        try:
+            groq_api_key = request.get("groq_api_key", "") if isinstance(request, dict) else ""
+            ocr_resultado = extraer_datos_ocr_pdf(pdf_bytes, groq_api_key)
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error durante el procesamiento OCR: {str(e)}",
+            )
+
+        if not ocr_resultado.get("exito", False):
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error en la extracción OCR: {ocr_resultado.get('error', 'unknown error')}",
+            )
+
+        datos_ocr = ocr_resultado.get("datos_ocr", {})
+
+        # 5. Ejecutar motor de validación y reglas de negocio
+        try:
+            resultado_validacion = ejecutar_motor_validacion({
+                "datos_ocr": datos_ocr,
+            })
+        except Exception as e:
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error al ejecutar el motor de validación: {str(e)}",
+            )
+
+        # 6. Construir respuesta final
+        tiempo_procesamiento = time.time() - inicio_tiempo
+
+        # Mapear datos OCR al esquema de salida
+        datos_ocr_schema = DatosOCR(
+            nit_emisor=datos_ocr.get("nit_emisor", ""),
+            razon_social_emisor=datos_ocr.get("razon_social_emisor", ""),
+            fecha_emision=datos_ocr.get("fecha_emision", ""),
+            monto_total=datos_ocr.get("monto_total", 0.0),
+            concepto_o_rubro=datos_ocr.get("concepto_o_rubro", ""),
+            numero_factura=datos_ocr.get("numero_factura", ""),
+            cufe=datos_ocr.get("cufe", "NO_APLICABLE"),
+            departamento=datos_ocr.get("departamento", ""),
+        )
+
+        # Construir respuesta completa
+        respuesta = RespuestaProcesamientoPDF(
+            datos_ocr=datos_ocr_schema,
+            resultado_validacion=ResultadoValidacion(
+                decision_definitiva=resultado_validacion.get("decision_definitiva", "APROBADO"),
+                motivo_decision=resultado_validacion.get("motivo_decision", ""),
+                pode_contratar_automaticamente=resultado_validacion.get("pode_contratar_automaticamente", True),
+                requiere_revision_coordinador=resultado_validacion.get("requiere_revision_coordinador", False),
+                bloqueo_duro_legal=resultado_validacion.get("bloqueo_duro_legal", False),
+                monto_aprobado_cop=resultado_validacion.get("monto_aprobado_cop", 0),
+                sobrecosto_pct=resultado_validacion.get("sobrecosto_pct", 0.0),
+                observaciones=resultado_validacion.get("observaciones", ""),
+                fuentes_consultadas=resultado_validacion.get("fuentes_validadas", []).__len__(),
+            ),
+            tiempo_procesamiento_segundos=round(tiempo_procesamiento, 2),
+            metodo_procesamiento="ocr_groq_validacion_pipeline",
+        )
+
+        return respuesta
+
     return application
 
 
 app = create_app()
-

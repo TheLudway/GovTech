@@ -1,0 +1,140 @@
+[
+  {
+    "id": "challenge_q",
+    "text": "Pregunta del reto: ¿Cómo poner en una misma plataforma el gasto de la emergencia de todos los actores, con reglas que se verifican antes de asignar recursos y no solo después?",
+    "category": "question",
+    "source": "RETO.md line 9"
+  },
+  {
+    "id": "key_figures",
+    "text": "Cifras clave: $58,29 billones en necesidades de financiación según el plan de acción; 16 departamentos cubiertos por la emergencia económica; 84 % de los contratos del sismo identificados fueron directos; Más de $1 billón en compromisos privados, por fuera de los registros del Estado.",
+    "category": "statistics",
+    "source": "RETO.md lines 15-18"
+  },
+  {
+    "id": "context_main",
+    "text": "Contexto: La respuesta al sismo del 10 de agosto involucra a decenas de actores: la UNGRD, gobernaciones y alcaldías, ministerios, organismos de cooperación, ONG y empresas privadas. Cada uno administra su propio presupuesto, proveedores y registros. La declaratoria cubre 16 departamentos y el plan de acción estima necesidades por $58,29 billones. Buena parte de los recursos se canaliza a través del Fondo Milagro, patrimonio autónomo bajo derecho privado.",
+    "category": "context",
+    "source": "RETO.md lines 20-26"
+  },
+  {
+    "id": "criteria_impacto_publico",
+    "text": "Criterio Impacto público (30 %): Demuestra que una compra con sobrecosto, un proveedor atípico o una factura duplicada se detiene antes de girar el dinero, y que el cuadre por rubro se ve al instante.",
+    "category": "criterion",
+    "source": "RETO.md line 32"
+  },
+  {
+    "id": "criteria_sol_tec",
+    "text": "Criterio Solución técnica (25 %): Resuelve el punto difícil: el cupo es un porcentaje de un total que cambia con cada compromiso. Define cómo se recalcula y qué pasa con un rubro que queda por encima de su tope.",
+    "category": "criterion",
+    "source": "RETO.md line 33"
+  },
+  {
+    "id": "criteria_innovacion",
+    "text": "Criterio Innovación (20 %): Valida antes de asignar, no después. Un tablero muestra lo ya ejecutado; aquí la regla impide gastar por fuera de lo acordado.",
+    "category": "criterion",
+    "source": "RETO.md line 34"
+  },
+  {
+    "id": "criteria_viabilidad",
+    "text": "Criterio Viabilidad (15 %): Complementa a SECOP y al régimen legal de contratación, simula las verificaciones ante DIAN y RUES que no admiten integración libre, y deja cada cambio de topes registrado y auditable.",
+    "category": "criterion",
+    "source": "RETO.md line 35"
+  },
+  {
+    "id": "criteria_pitch",
+    "text": "Criterio Pitch (10 %): Muestra el ciclo completo con datos: proveedor validado, rubro con tope, asignación, factura, recibido y la alerta que salta cuando algo no cuadra.",
+    "category": "criterion",
+    "source": "RETO.md line 36"
+  },
+  {
+    "id": "metricas_exito_1",
+    "text": "Métrica de éxito 1: Porcentaje del gasto asociado a un proveedor validado, un rubro aprobado, una factura y un recibido. Hoy: No se mide. Los contratos del sismo no tienen un identificador común en SECOP. Meta: 100 % del gasto registrado en la plataforma.",
+    "category": "metric",
+    "source": "RETO.md lines 67-68"
+  },
+  {
+    "id": "metricas_exito_2",
+    "text": "Métrica de éxito 2: Tiempo para saber cuánto se ha ejecutado por rubro frente al total comprometido. Hoy: Indeterminado. Tres meses después del sismo, los datos públicos no permiten saber en qué se usó parte de los apoyos. Meta: Inmediato, con cada registro.",
+    "category": "metric",
+    "source": "RETO.md lines 68-69"
+  },
+  {
+    "id": "seis_piezas_1",
+    "text": "Pieza 1 del sistema: Actores registrados. Perfil institucional, roles y presupuesto comprometido con respaldo verificable. Obligatorio para recursos públicos, voluntario para privados.",
+    "category": "system_component",
+    "source": "RETO.md lines 85-86"
+  },
+  {
+    "id": "seis_piezas_2",
+    "text": "Pieza 2 del sistema: Rubros y topes. Quien coordina define rubros y el porcentaje máximo de cada uno, reasignable con registro de cada cambio.",
+    "category": "system_component",
+    "source": "RETO.md lines 86-87"
+  },
+  {
+    "id": "seis_piezas_3",
+    "text": "Pieza 3 del sistema: Proveedores validados. Existencia legal, RUT, beneficiarios finales, experiencia y antecedentes. Quien se inscribe tarde queda con un monto máximo menor.",
+    "category": "system_component",
+    "source": "RETO.md lines 87-88"
+  },
+  {
+    "id": "seis_piezas_4",
+    "text": "Pieza 4 del sistema: Asignación con cupo. Cada asignación descuenta del cupo de su rubro. Cuando se llena, el sistema bloquea.",
+    "category": "system_component",
+    "source": "RETO.md line 88"
+  },
+  {
+    "id": "seis_piezas_5",
+    "text": "Pieza 5 del sistema: Factura y recibido. Factura electrónica verificable ante la DIAN y constancia de quien recibe el bien o servicio.",
+    "category": "system_component",
+    "source": "RETO.md line 89"
+  },
+  {
+    "id": "seis_piezas_6",
+    "text": "Pieza 6 del sistema: Cuadre permanente. Lo facturado no supera lo asignado, ni lo asignado el tope. Cualquier diferencia salta como alerta.",
+    "category": "system_component",
+    "source": "RETO.md line 90"
+  },
+  {
+    "id": "donde_se_registra",
+    "text": "Dónde se registra hoy el gasto: SECOP II (contratos públicos, sin identificador común del sismo), SIIF Nación (sistema financiero nivel nacional), Fondo Milagro (patrimonio autónomo derecho privado), ONG y cooperantes (sistemas propios), aportes privados (fuera de registros Estado), hojas de cálculo (gestión manual).",
+    "category": "current_systems",
+    "source": "RETO.md lines 118-123"
+  },
+  {
+    "id": "data_available",
+    "text": "Datos disponibles: Datos abiertos de SECOP I y II en datos.gov.co (CSV y API); Contratos del sismo (sin identificador común, parte del trabajo); Datos sintéticos (para entidades, presupuestos y facturas, equipos pueden generar los suyos).",
+    "category": "data_sources",
+    "source": "RETO.md lines 134-136"
+  },
+  {
+    "id": "apis_integracion",
+    "text": "APIs e integraciones: API de datos abiertos de SECOP en datos.gov.co; Verificación de facturas electrónicas ante la DIAN (por CUFE); Consulta de empresas en el RUES (servicios web, no admiten integración automática libre, deben simularse en prototipo); SECOP II valida facturas contra DIAN.",
+    "category": "api_integrations",
+    "source": "RETO.md lines 140-142"
+  },
+  {
+    "id": "innovacion_contexto",
+    "text": "Innovación: Lo que ya existe y qué falta. Ley 1523 de 2012 permite contratar bajo derecho privado una vez se declara desastre (agiliza pero flexibiliza procedimientos). SECOP II debe registrar todo contrato pagado con recursos públicos, pero no cubre donaciones privadas ni fondos propios de ONG/cooperantes. La Contraloría adoptó plan especial de vigilancia (Resolución 0075 de 2026) y Fondo Milagro anunció auditorías, IA y tablero público. Aunque son avances, ninguno impide mala asignación: control preventivo no es vinculante. También existen planes de acción de la Ley 1523 y esquema OCHA 3W/4W que ordenan qué se va a hacer pero no validan proveedores.",
+    "category": "innovation_context",
+    "source": "RETO.md lines 150-156"
+  },
+  {
+    "id": "viability_constraints_1",
+    "text": "Viabilidad - Restricciones: Tratamiento de datos personales según Ley 1581 de 2012. La plataforma no sustituye a SECOP ni al régimen legal de contratación: los complementa con control previo. Todo cambio de topes o asignaciones debe quedar registrado y ser auditable. El control no puede frenar compras urgentes: la reasignación de porcentajes debe ser ágil. La inscripción de proveedores sigue abierta durante la emergencia.",
+    "category": "constraints",
+    "source": "RETO.md lines 164-168"
+  },
+  {
+    "id": "normas_referencia",
+    "text": "Normas de referencia: Ley 1523 de 2012 (gestión riesgo desastres), Ley 1581 de 2012 (datos personales), Resolución 0075 de 2026 de la Contraloría.",
+    "category": "legal",
+    "source": "RETO.md lines 172-174"
+  },
+  {
+    "id": "pitch_entregables",
+    "text": "Qué se entrega: Un video con pitch y demo (1 a 1,5 minutos), publicación en LinkedIn o X, opcional repositorio GitHub y documentos de apoyo. La demo debe responder la pregunta del reto sobre poner en una misma plataforma el gasto de emergencia con reglas de verificación previa.",
+    "category": "deliverables",
+    "source": "RETO.md lines 182-186"
+  }
+]

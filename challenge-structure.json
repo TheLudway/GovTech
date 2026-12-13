@@ -1,0 +1,145 @@
+{
+  "challenge_question": "¿Cómo poner en una misma plataforma el gasto de la emergencia de todos los actores, con reglas que se verifican antes de asignar recursos y no solo después?",
+  "event": "GovTech Hackathon 2026, 12 y 13 de diciembre de 2026, Universidad del Rosario, Sede Claustro, Bogotá",
+  "track": "Reconstrucción",
+  "entity": "PNUD · SIGOB",
+  "jurado": ["Tomás Orozco (PNUD · SIGOB)", "Juan Esteban Uribe Vásquez (Head of GovTech, ETB)"],
+  "source": "https://hack.usecroma.com/retos/gasto-de-la-emergencia",
+  
+  "key_figures": {
+    "financiacion_necesaria": "$58,29 billones",
+    "departamentos_cubiertos": 16,
+    "contratos_directos": "84 %",
+    "compromisos_privados": "Más de $1 billón"
+  },
+  
+  "evaluation_criteria": [
+    {
+      "criterio": "Impacto público",
+      "peso": 30,
+      "significado": "Demuestra que una compra con sobrecosto, un proveedor atípico o una factura duplicada se detiene antes de girar el dinero, y que el cuadre por rubro se ve al instante."
+    },
+    {
+      "criterio": "Solución técnica",
+      "peso": 25,
+      "significado": "Resuelve el punto difícil: el cupo es un porcentaje de un total que cambia con cada compromiso. Define cómo se recalcula y qué pasa con un rubro que queda por encima de su tope."
+    },
+    {
+      "criterio": "Innovación",
+      "peso": 20,
+      "significado": "Valida antes de asignar, no después. Un tablero muestra lo ya ejecutado; aquí la regla impide gastar por fuera de lo acordado."
+    },
+    {
+      "criterio": "Viabilidad",
+      "peso": 15,
+      "significado": "Complementa a SECOP y al régimen legal de contratación, simula las verificaciones ante DIAN y RUES que no admiten integración libre, y deja cada cambio de topes registrado y auditable."
+    },
+    {
+      "criterio": "Pitch",
+      "peso": 10,
+      "significado": "Muestra el ciclo completo con datos: proveedor validado, rubro con tope, asignación, factura, recibido y la alerta que salta cuando algo no cuadra."
+    }
+  ],
+  
+  "success_metrics": [
+    {
+      "metrica": "Porcentaje del gasto asociado a un proveedor validado, un rubro aprobado, una factura y un recibido",
+      "hoy": "No se mide. Los contratos del sismo no tienen un identificador común en SECOP.",
+      "meta": "100 % del gasto registrado en la plataforma"
+    },
+    {
+      "metrica": "Tiempo para saber cuánto se ha ejecutado por rubro frente al total comprometido",
+      "hoy": "Indeterminado. Tres meses después del sismo, los datos públicos no permiten saber en qué se usó parte de los apoyos.",
+      "meta": "Inmediato, con cada registro"
+    }
+  ],
+  
+  "system_pieces": {
+    "description": "Las seis piezas del sistema de respuesta a crisis",
+    "components": [
+      {
+        "id": 1,
+        "title": "Actores registrados",
+        "description": "Perfil institucional, roles y presupuesto comprometido con respaldo verificable. Obligatorio para recursos públicos, voluntario para privados."
+      },
+      {
+        "id": 2,
+        "title": "Rubros y topes",
+        "description": "Quien coordina define rubros y el porcentaje máximo de cada uno, reasignable con registro de cada cambio."
+      },
+      {
+        "id": 3,
+        "title": "Proveedores validados",
+        "description": "Existencia legal, RUT, beneficiarios finales, experiencia y antecedentes. Quien se inscribe tarde queda con un monto máximo menor."
+      },
+      {
+        "id": 4,
+        "title": "Asignación con cupo",
+        "description": "Cada asignación descuenta del cupo de su rubro. Cuando se llena, el sistema bloquea."
+      },
+      {
+        "id": 5,
+        "title": "Factura y recibido",
+        "description": "Factura electrónica verificable ante la DIAN y constancia de quien recibe el bien o servicio."
+      },
+      {
+        "id": 6,
+        "title": "Cuadre permanente",
+        "description": "Lo facturado no supera lo asignado, ni lo asignado el tope. Cualquier diferencia salta como alerta."
+      }
+    ],
+    "flow_diagram": "P1 → P2 → P3 → P4 → P5 → P6\n1. Actores registrados → 2. Rubros y topes → 3. Proveedores validados → 4. Asignación con cupo → 5. Factura y recibido → 6. Cuadre permanente"
+  },
+  
+  "current_spending_venues": [
+    "SECOP II: Contratos con recursos públicos, sin identificador común del sismo",
+    "SIIF Nación: Sistema financiero del nivel nacional",
+    "Fondo Milagro: Patrimonio autónomo bajo derecho privado",
+    "ONG y cooperantes: Cada uno en su propio sistema",
+    "Aportes privados: Por fuera de los registros del Estado",
+    "Hojas de cálculo: Mucha gestión manual"
+  ],
+  
+  "data_sources": {
+    "open_data": "Datos abiertos de SECOP I y II en datos.gov.co (CSV y API)",
+    "sinteticos": "Datos sintéticos para entidades, presupuestos de la emergencia y facturas (los equipos pueden generar los suyos)",
+    "referencia": "Informes «Transparencia Reconstruye» de Transparencia por Colombia como guía"
+  },
+  
+  "apis_integrations": [
+    "API de datos abiertos de SECOP en datos.gov.co",
+    "Verificación de facturas electrónicas ante la DIAN (por CUFE)",
+    "Consulta de empresas en el RUES: servicios web de consulta (no admiten integración automática libre, deben simularse en prototipo)",
+    "SECOP II valida facturas de proveedores del Estado contra la DIAN"
+  ],
+  
+  "innovation_context": {
+    "lo_que_existe": "Ley 1523 de 2012 (contratación bajo derecho privado tras desastre), SECOP II (registra contratos pagados con recursos públicos)",
+    "lagunas": "No cubre donaciones privadas ni fondos propios de ONG/cooperantes, obligación no siempre se cumple",
+    "avances_control": "Contraloría plan especial de vigilancia (Resolución 0075 de 2026), Fondo Milagro anunció auditorías y IA, tablero público",
+    "complemento": "El reto busca complementar (no reemplazar) planes de acción de la Ley 1523 y esquema OCHA 3W/4W"
+  },
+  
+  "viability_constraints": {
+    "datos_personales": "Tratamiento según Ley 1581 de 2012",
+    "no_sustituye": "La plataforma complementa a SECOP y al régimen legal de contratación con control previo",
+    "cambios_topes": "Todo cambio de topes o asignaciones debe quedar registrado y ser auditable",
+    "urgencia": "El control no puede frenar compras urgentes: la reasignación de porcentajes debe ser ágil",
+    "inscripcion_abierta": "La inscripción de proveedores sigue abierta durante la emergencia"
+  },
+  
+  "reference_laws": [
+    "Ley 1523 de 2012 (gestión del riesgo de desastres)",
+    "Ley 1581 de 2012 (datos personales)",
+    "Resolución 0075 de 2026 de la Contraloría"
+  ],
+  
+  "pitch_requirements": {
+    "entregables": [
+      "Video con pitch y demo (1 a 1,5 minutos)",
+      "Publicación en LinkedIn o X",
+      "Opcional: repositorio en GitHub y documentos de apoyo"
+    ],
+    "objetivo_demo": "Mostrar el ciclo completo con datos: proveedor validado, rubro con tope, asignación, factura, recibido y la alerta que salta cuando algo no cuadra"
+  }
+}
