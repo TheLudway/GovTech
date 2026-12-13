@@ -67,6 +67,9 @@ class FacturaRepository:
         rows = self._conn.execute("SELECT datos FROM facturas").fetchall()
         return [FacturaDTO.model_validate_json(row[0]) for row in rows]
 
+    def listar_facturas_asignacion(self, asignacion_id: str) -> list[FacturaDTO]:
+        return [f for f in self.listar_facturas() if f.asignacion_id == asignacion_id]
+
     def guardar_constancia(self, constancia: ConstanciaRecibidoDTO) -> None:
         self._conn.execute(
             "INSERT OR REPLACE INTO constancias_recibido (constancia_id, asignacion_id, datos) VALUES (?, ?, ?)",
@@ -120,6 +123,12 @@ class FacturaService:
         if factura is None:
             raise KeyError(f"Factura '{factura_id}' no encontrada.")
         return factura
+
+    def listar_facturas_asignacion(self, asignacion_id: str) -> list[FacturaDTO]:
+        return self._repo.listar_facturas_asignacion(asignacion_id)
+
+    def listar_constancias_asignacion(self, asignacion_id: str) -> list[ConstanciaRecibidoDTO]:
+        return self._repo.listar_constancias_asignacion(asignacion_id)
 
     def _es_duplicada(self, req: CargarFacturaRequest, existentes: list[FacturaDTO]) -> bool:
         cufe = req.cufe.strip().upper()
@@ -286,6 +295,7 @@ class FacturaService:
             asignacion_id=req.asignacion_id,
             emergencia_id=asignacion.emergencia_id,
             cantidad_entregada=req.cantidad_entregada.strip(),
+            monto_recibido_cop=req.monto_recibido_cop,
             fecha_entrega=req.fecha_entrega.strip(),
             estado_bienes=req.estado_bienes.strip(),
             municipio=req.municipio.strip(),

@@ -31,6 +31,7 @@ const PAGINAS_DIFERIDAS: Record<string, () => Promise<Type<unknown>>> = {
   procesos: () => import('./procesos/procesos.page').then((m) => m.ProcesosPage),
   proveedores: () => import('./proveedores/proveedores.page').then((m) => m.ProveedoresPage),
   revision: () => import('./proveedores/revision.page').then((m) => m.RevisionPage),
+  cuadre: () => import('./cuadre/cuadre.page').then((m) => m.CuadrePage),
 };
 
 function pagina(ruta: string): Pick<Route, 'component' | 'loadComponent'> {

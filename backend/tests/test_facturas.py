@@ -261,6 +261,7 @@ async def test_registrar_constancia_total_y_parcial() -> None:
             json={
                 "asignacion_id": asignacion_id,
                 "cantidad_entregada": "500 bultos de cemento",
+                "monto_recibido_cop": 50_000_000,
                 "fecha_entrega": "2026-12-11",
                 "estado_bienes": "En buen estado",
                 "municipio": "Quibdó",
@@ -278,6 +279,7 @@ async def test_registrar_constancia_total_y_parcial() -> None:
             json={
                 "asignacion_id": asignacion_id,
                 "cantidad_entregada": "250 de 500 bultos de cemento",
+                "monto_recibido_cop": 25_000_000,
                 "fecha_entrega": "2026-12-09",
                 "estado_bienes": "En buen estado",
                 "municipio": "Quibdó",
@@ -300,6 +302,7 @@ async def test_constancia_sin_aprobacion_del_responsable_en_terreno_no_es_valida
             json={
                 "asignacion_id": asignacion_id,
                 "cantidad_entregada": "500 bultos de cemento",
+                "monto_recibido_cop": 50_000_000,
                 "fecha_entrega": "2026-12-11",
                 "estado_bienes": "En buen estado",
                 "municipio": "Quibdó",
@@ -323,6 +326,7 @@ async def test_eventos_quedan_en_la_bitacora_unificada() -> None:
             json={
                 "asignacion_id": asignacion_id,
                 "cantidad_entregada": "500 bultos de cemento",
+                "monto_recibido_cop": 50_000_000,
                 "fecha_entrega": "2026-12-11",
                 "estado_bienes": "En buen estado",
                 "municipio": "Quibdó",

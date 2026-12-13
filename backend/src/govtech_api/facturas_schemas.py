@@ -55,6 +55,7 @@ class RegistrarConstanciaRequest(BaseModel):
 
     asignacion_id: str = Field(min_length=3, max_length=50)
     cantidad_entregada: str = Field(min_length=3, max_length=500)
+    monto_recibido_cop: int = Field(gt=0, description="Valor en COP de lo certificado en esta Constancia")
     fecha_entrega: str = Field(min_length=4, max_length=10)
     estado_bienes: str = Field(min_length=3, max_length=300)
     municipio: str = Field(min_length=3, max_length=200)
@@ -69,6 +70,7 @@ class ConstanciaRecibidoDTO(BaseModel):
     asignacion_id: str
     emergencia_id: str
     cantidad_entregada: str
+    monto_recibido_cop: int
     fecha_entrega: str
     estado_bienes: str
     municipio: str
