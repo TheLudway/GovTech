@@ -6,8 +6,6 @@ import hashlib
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
-import fitz
-
 # Importar modelos de schemas si están disponibles
 try:
     from govtech_api.pdf_schemas import DatosOCR, ResumenFacturaDTO
@@ -224,6 +222,8 @@ def process_facturas_directory(
         file_detail: Dict[str, Any] = {"file": pdf_file}
 
         try:
+            import fitz  # Import perezoso: solo esta función (lectura de PDFs en disco) lo necesita.
+
             doc = fitz.open(filepath)
             full_text = ""
             for page in doc:
