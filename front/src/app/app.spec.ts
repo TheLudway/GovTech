@@ -87,7 +87,7 @@ describe('Marco de la aplicación', () => {
     const menu = harness.fixture.nativeElement.querySelector('.sidebar-nav') as HTMLElement;
 
     expect(menu.textContent).toContain('Proveedores');
-    expect(menu.textContent).toContain('Facturas y recibidos');
+    expect(menu.textContent).toContain('Prefacturas');
     expect(menu.textContent).not.toContain('Rubros y topes');
     expect(menu.textContent).not.toContain('Revisión humana');
   });

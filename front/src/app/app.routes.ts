@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { invitadoGuard, perfilGuard, sesionGuard } from './auth/auth.guards';
 import { BitacoraPage } from './bitacora/bitacora.page';
+import { FacturasPage } from './facturas/facturas.page';
 import { ITEMS_MENU } from './layout/menu';
 import { Shell } from './layout/shell';
 import { ConfiguracionPage } from './pages/configuracion/configuracion';
@@ -21,6 +22,7 @@ const PAGINAS = {
   rubros: RubrosPage,
   'catalogo-rubros': CatalogoPage,
   bitacora: BitacoraPage,
+  facturas: FacturasPage,
 } as const;
 
 export const routes: Routes = [
