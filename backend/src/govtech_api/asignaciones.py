@@ -84,6 +84,11 @@ class AsignacionRepository:
         ).fetchone()
         return AsignacionDTO.model_validate_json(row[0]) if row else None
 
+    def listar_rubro(self, emergencia_id: str, rubro_codigo: str) -> list[AsignacionDTO]:
+        rows = self._conn.execute("SELECT datos FROM asignaciones").fetchall()
+        todas = (AsignacionDTO.model_validate_json(row[0]) for row in rows)
+        return [a for a in todas if a.emergencia_id == emergencia_id and a.rubro_codigo == rubro_codigo]
+
 
 class AsignacionService:
     """Seam único de aplicación para la Asignación con cupo: verifica Saldo del Actor, Validación
@@ -111,6 +116,9 @@ class AsignacionService:
         if asignacion is None:
             raise KeyError(f"Asignación '{asignacion_id}' no encontrada.")
         return asignacion
+
+    def listar_asignaciones_rubro(self, emergencia_id: str, rubro_codigo: str) -> list[AsignacionDTO]:
+        return self._repo.listar_rubro(emergencia_id, rubro_codigo.strip().upper())
 
     def solicitar_asignacion(self, req: SolicitarAsignacionRequest) -> AsignacionDTO:
         emergencia_id = req.emergencia_id.strip()

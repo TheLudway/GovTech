@@ -18,6 +18,8 @@ from govtech_api.classifier import FECHA_SISMO, construir_listado_con_polars
 from govtech_api.croma_gateway import CromaGateway, CromaUpstreamError, HttpCromaGateway
 from govtech_api.control_previo import ControlPrevioService
 from govtech_api.control_previo_routes import create_control_previo_router
+from govtech_api.cuadre import CuadreService, ExcepcionCuadreRepository
+from govtech_api.cuadre_routes import create_cuadre_router
 from govtech_api.factura_verificacion import FacturaVerificacionGateway, SimuladaFacturaVerificacionGateway
 from govtech_api.facturas import FacturaRepository, FacturaService
 from govtech_api.facturas_routes import create_facturas_router
@@ -53,6 +55,7 @@ def create_app(
     asignacion_db_path: str | None = None,
     factura_db_path: str | None = None,
     factura_verificacion_gateway: FacturaVerificacionGateway | None = None,
+    cuadre_db_path: str | None = None,
 ) -> FastAPI:
     # Una sola Bitácora Auditable por aplicación: la comparten Control Previo y el resto de módulos.
     bitacora_unica = bitacora if bitacora is not None else BitacoraAuditable()
@@ -426,6 +429,26 @@ def create_app(
 
     application.include_router(create_facturas_router(resolve_factura_service))
 
+    # Cuadre Permanente: depende de Asignaciones, Rubros y Facturas, ya resueltos arriba. No
+    # persiste el cuadre en sí (se recalcula en vivo, igual que el Tope de un Rubro); solo persiste
+    # las excepciones a Alertas Preventivas.
+    excepcion_cuadre_repo = ExcepcionCuadreRepository.conectar(cuadre_db_path or ":memory:")
+    cuadre_service_holder: dict[str, CuadreService] = {}
+
+    def resolve_cuadre_service() -> CuadreService:
+        if "instance" not in cuadre_service_holder:
+            cuadre_service_holder["instance"] = CuadreService(
+                excepcion_repo=excepcion_cuadre_repo,
+                resolve_asignacion_service=resolve_asignacion_service,
+                resolve_rubro_service=resolve_rubro_service,
+                resolve_factura_service=resolve_factura_service,
+                today=get_today,
+                bitacora=bitacora_unica,
+            )
+        return cuadre_service_holder["instance"]
+
+    application.include_router(create_cuadre_router(resolve_cuadre_service))
+
     # Bitácora unificada: lectura filtrable con integridad y anexado para el resto de módulos
     application.include_router(
         create_bitacora_router(
@@ -442,4 +465,5 @@ app = create_app(
     rubro_db_path="data/rubros.db",
     asignacion_db_path="data/asignaciones.db",
     factura_db_path="data/facturas.db",
+    cuadre_db_path="data/cuadre.db",
 )

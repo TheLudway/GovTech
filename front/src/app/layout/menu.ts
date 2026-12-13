@@ -138,7 +138,7 @@ export const MENU: SeccionMenu[] = [
         icono: 'bi-bar-chart-line',
         perfiles: ['coordinador', 'auditor'],
         descripcion: 'Lo facturado frente a lo asignado y al tope de cada rubro, al instante.',
-        estado: 'en-construccion',
+        estado: 'disponible',
         pieza: 6,
         validaciones: [
           'Facturado ≤ asignado ≤ tope en cada rubro',
