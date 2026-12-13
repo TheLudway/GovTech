@@ -1,4 +1,4 @@
-// Proxy de desarrollo hacia la API de Croma.
+// Proxy de desarrollo hacia la API de Croma y hacia la API de procesos del equipo.
 // La llave puede llegar de dos lugares:
 //   1. El campo "API key" de la interfaz (header Authorization de la petición).
 //   2. CROMA_API_KEY en el entorno o en front/.env, si la petición no trae una.
@@ -9,6 +9,8 @@ if (existsSync('.env')) {
 }
 
 const apiKey = process.env.CROMA_API_KEY?.trim();
+// API del equipo (FastAPI). No permite CORS, por eso el navegador pasa por aquí.
+const apiEquipo = process.env.GOVTECH_API_URL?.trim() || 'http://10.23.184.77:8000';
 
 if (!apiKey) {
   console.warn(
@@ -33,6 +35,11 @@ const HEADERS_DEL_NAVEGADOR = [
 ];
 
 export default {
+  '/api': {
+    target: apiEquipo,
+    secure: false,
+    changeOrigin: true,
+  },
   '/croma': {
     target: 'https://api.croma.run',
     secure: true,

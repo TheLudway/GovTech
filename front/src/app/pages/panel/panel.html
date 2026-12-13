@@ -1,0 +1,49 @@
+@if (auth.usuario(); as u) {
+  <section class="bienvenida mb-4">
+    <div>
+      <h2>Hola, {{ u.nombre }}</h2>
+      <p class="mb-0">
+        Ingresaste como <strong>{{ perfil()?.nombre }}</strong>. {{ perfil()?.descripcion }}
+      </p>
+    </div>
+    <i class="bi {{ perfil()?.icono }} bienvenida-icono"></i>
+  </section>
+}
+
+<h3 class="titulo-seccion">Ciclo del control previo</h3>
+<div class="ciclo mb-5">
+  @for (paso of pasos(); track paso.numero) {
+    <article class="paso" [class.sin-acceso]="!paso.item">
+      <span class="paso-numero">{{ paso.numero }}</span>
+      <h4>{{ paso.titulo }}</h4>
+      <p>{{ paso.descripcion }}</p>
+      @if (paso.item; as item) {
+        <a [routerLink]="['/', item.ruta]" class="paso-enlace">
+          {{ item.titulo }} <i class="bi bi-arrow-right"></i>
+        </a>
+      } @else {
+        <span class="paso-enlace text-body-secondary"><i class="bi bi-lock"></i> Fuera de tu perfil</span>
+      }
+    </article>
+  }
+</div>
+
+<h3 class="titulo-seccion">Tus módulos</h3>
+<div class="row g-3">
+  @for (m of modulos(); track m.ruta) {
+    <div class="col-12 col-md-6 col-xl-4">
+      <a [routerLink]="['/', m.ruta]" class="tarjeta-modulo">
+        <span class="tarjeta-modulo-icono"><i class="bi {{ m.icono }}"></i></span>
+        <span class="flex-grow-1">
+          <strong>{{ m.titulo }}</strong>
+          <small>{{ m.descripcion }}</small>
+        </span>
+        @if (m.estado === 'disponible') {
+          <span class="badge rounded-pill bg-success-subtle text-success-emphasis">Disponible</span>
+        } @else {
+          <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis">En construcción</span>
+        }
+      </a>
+    </div>
+  }
+</div>
