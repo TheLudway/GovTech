@@ -66,6 +66,14 @@ TipoHallazgoLegal = Literal[
     "NOTICIA_ADVERSA",
 ]
 
+CriterioTopeReducido = Literal["INSCRIPCION_TARDIA", "TRAYECTORIA_LIMITADA"]
+
+DecisionHumanaValidacion = Literal[
+    "VALIDADO",
+    "VALIDADO CON TOPE REDUCIDO",
+    "RECHAZADO",
+]
+
 
 class ContextoOperacionDTO(BaseModel):
     """Contexto operativo de un gasto de la Emergencia para determinar el Régimen Contractual Aplicable."""
@@ -152,6 +160,81 @@ class VerificarLegalRequest(BaseModel):
     responsable: str = "Sistema / Control Previo"
 
 
+class PoliticaTopeIndividualDTO(BaseModel):
+    """Política explícita, versionada y prospectiva para antigüedad, trayectoria y Tope Individual."""
+
+    version: str
+    vigente_desde: str
+    umbral_antiguedad_dias: int = Field(ge=0)
+    minimo_contratos_acreditados: int = Field(ge=0)
+    tope_inscripcion_tardia_cop: int = Field(gt=0)
+    tope_trayectoria_limitada_cop: int = Field(gt=0)
+    responsable: str
+    motivo: str
+
+
+class CrearPoliticaTopeRequest(BaseModel):
+    """Solicitud para registrar una nueva versión prospectiva de política de Tope Individual."""
+
+    version: str
+    vigente_desde: str
+    umbral_antiguedad_dias: int = Field(ge=0)
+    minimo_contratos_acreditados: int = Field(ge=0)
+    tope_inscripcion_tardia_cop: int = Field(gt=0)
+    tope_trayectoria_limitada_cop: int = Field(gt=0)
+    responsable: str
+    motivo: str
+
+
+class EvidenciaExperienciaAlternativaDTO(BaseModel):
+    """Evidencia alternativa de experiencia acreditada fuera de SECOP."""
+
+    procedencia: str
+    referencia: str
+    contratos_acreditados: int = Field(ge=0)
+    verificada: bool
+
+
+class EvaluarTrayectoriaRequest(BaseModel):
+    """Solicitud para evaluar trayectoria, SECOP/PEP y señales contextuales de riesgo del Proveedor."""
+
+    evidencia_alternativa: list[EvidenciaExperienciaAlternativaDTO] = Field(default_factory=list)
+    inscripcion_tardia: bool = False
+    ciiu_incongruente: bool = False
+    posible_conflicto_interes: bool = False
+    consultar_secop_y_pep: bool = True
+    responsable: str = "Sistema / Control Previo"
+
+
+class ResolverRevisionHumanaRequest(BaseModel):
+    """Decisión motivada de Revisión Humana del Coordinador sobre trayectoria o señales de riesgo."""
+
+    responsable: str
+    decision: DecisionHumanaValidacion
+    motivo: str
+    evidencia_ref: str
+    fecha: str | None = None
+    criterio_tope_reducido: CriterioTopeReducido | None = None
+    confirmar_inhabilidad_o_falsedad: bool = False
+
+
+class RegistrarAsignacionProveedorRequest(BaseModel):
+    """Registro de monto asignado a un Proveedor en una Emergencia para calcular su acumulado."""
+
+    emergencia_id: str
+    proveedor_documento: str
+    monto_cop: int = Field(gt=0)
+    responsable: str = "Actor"
+
+
+class AsignacionAcumuladaResponseDTO(BaseModel):
+    """Resultado de registrar un monto asignado acumulado para un Proveedor en la Emergencia."""
+
+    emergencia_id: str
+    proveedor_documento: str
+    acumulado_proveedor_emergencia_cop: int
+
+
 class ValidacionProveedorDTO(BaseModel):
     """Estado de Validación de Proveedor para una operación concreta (nunca autoriza el giro ni la Asignación)."""
 
@@ -174,4 +257,12 @@ class ValidacionProveedorDTO(BaseModel):
     verificacion_legal_limpia: bool = False
     bloqueo_duro_legal: bool = False
     antiguedad_rues_fecha: str | None = None
+    politica_version_aplicada: str | None = None
+    tope_individual_cop: int | None = None
+    acumulado_proveedor_emergencia_cop: int = 0
+    margen_individual_disponible_cop: int | None = None
+    senales_riesgo_pendientes: list[str] = Field(default_factory=list)
+    evidencia_experiencia_registrada: list[EvidenciaExperienciaAlternativaDTO] = Field(
+        default_factory=list
+    )
     bitacora_seqs: list[int] = Field(default_factory=list)
