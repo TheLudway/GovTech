@@ -87,6 +87,20 @@ Ver el checklist de piezas pendientes más abajo y el issue [#22](../../issues/2
 
 ---
 
+## 🐳 Levantar todo con Docker
+
+```bash
+cp .env.example .env   # agrega CROMA_API_KEY y GROQ_API_KEY si las tienes (ambas opcionales)
+docker compose up
+```
+
+- Backend en `http://localhost:8000` (Swagger UI en `/docs`).
+- Front en `http://localhost:4200`, con el proxy de desarrollo (`proxy.conf.mjs`) apuntando al backend del propio `docker compose` (`GOVTECH_API_URL=http://backend:8000`).
+- `backend/src`, `backend/tests`, `front/src`, `front/public` y `front/proxy.conf.mjs` quedan montados como volúmenes: los cambios se reflejan sin reconstruir la imagen (`uvicorn --reload` y `ng serve` ya recargan solos).
+- Las bases SQLite (Actores, Rubros, Asignaciones, Facturas, Cuadre) persisten en el volumen con nombre `backend_data` entre reinicios; `docker compose down -v` las borra.
+
+---
+
 ## 📁 Estructura del Repositorio
 
 ```
