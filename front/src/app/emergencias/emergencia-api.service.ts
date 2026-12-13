@@ -56,6 +56,39 @@ export interface ListadoProcesosEmergenciaResponse {
   items: ProcesoEmergenciaItemDTO[];
 }
 
+export type VeredictoBidder = 'VALIDADO' | 'ALERTA_PREVENTIVA' | 'BLOQUEO_DURO' | 'PENDIENTE_REVISION_HUMANA';
+
+export interface BidderEnriquecidoDTO {
+  id: string;
+  razon_social: string;
+  documento_nit: string | null;
+  tipo_documento: string | null;
+  puntaje_oferta: string | null;
+  adjudicado: boolean | null;
+  numero_contrato: string | null;
+  control_previo: {
+    veredicto: VeredictoBidder;
+    estado_fuentes: 'VERIFICADA' | 'PENDIENTE_FALLA_FUENTE' | 'SIN_DOCUMENTO_TRIBUTARIO' | 'NO_CONSULTADA';
+    estado_matricula_rues: string | null;
+    fecha_constitucion_rues: string | null;
+    creada_post_sismo: boolean;
+    contratos_previos_secop: number | null;
+    sanciones_secop: number | null;
+    es_pep_o_vinculado: boolean | null;
+    alertas: string[];
+  };
+}
+
+export interface DetalleProcesoBiddersResponse {
+  as_of: string | null;
+  proceso: ProcesoEmergenciaItemDTO;
+  estado_sobres: 'SOBRES_SELLADOS' | 'OFERTAS_ABIERTAS';
+  mensaje_sobres: string | null;
+  bidders_total: number;
+  bidders_con_alertas: number;
+  bidders: BidderEnriquecidoDTO[];
+}
+
 export interface FiltrosBusqueda {
   busqueda: string;
   fechaDesde?: string | null;
@@ -84,6 +117,17 @@ export class EmergenciaApiService {
     return this.http
       .get<ListadoProcesosEmergenciaResponse>(`${API_BASE}/emergencia/procesos`, { params })
       .pipe(catchError((e: HttpErrorResponse) => throwError(() => new Error(mensajeErrorApi(e)))));
+  }
+
+  /** Detalle 1:N del proceso con sus oferentes y el control previo en vivo de cada uno. */
+  detalleProceso(id: string): Observable<DetalleProcesoBiddersResponse> {
+    return this.http
+      .get<DetalleProcesoBiddersResponse>(`${API_BASE}/emergencia/procesos/${encodeURIComponent(id)}`)
+      .pipe(
+        catchError((e: HttpErrorResponse) =>
+          throwError(() => new Error(e.status === 404 ? 'Croma no encontró ese proceso en SECOP.' : mensajeErrorApi(e))),
+        ),
+      );
   }
 }
 

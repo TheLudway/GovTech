@@ -43,7 +43,7 @@ export const MENU: SeccionMenu[] = [
         perfiles: ['coordinador', 'actor', 'auditor'],
         descripcion:
           'Procesos de SECOP clasificados como emergencia, con el control previo de cada oferente.',
-        estado: 'en-construccion',
+        estado: 'disponible',
         pieza: 3,
         fuente: 'API del equipo (GET /api/emergencia/procesos)',
         validaciones: [
@@ -61,9 +61,9 @@ export const MENU: SeccionMenu[] = [
         icono: 'bi-shield-check',
         perfiles: ['coordinador', 'actor', 'proveedor'],
         descripcion: 'Inscripción y validación de proveedores antes de que reciban una asignación.',
-        estado: 'en-construccion',
+        estado: 'disponible',
         pieza: 3,
-        fuente: 'Croma: RUES, SECOP, PEP, Supersociedades',
+        fuente: 'API del equipo (/api/control-previo), con RUES, SECOP y PEP vía Croma',
         validaciones: [
           'Matrícula RUES activa y renovada',
           'Empresa creada después del sismo: tope reducido',
@@ -151,11 +151,11 @@ export const MENU: SeccionMenu[] = [
         icono: 'bi-person-check',
         perfiles: ['coordinador'],
         descripcion: 'Casos que la revisión automática no puede resolver con certeza.',
-        estado: 'en-construccion',
+        estado: 'disponible',
         validaciones: [
-          'Oferentes en PENDIENTE_REVISION_HUMANA',
-          'Procesos POR_CONFIRMAR de valor alto',
-          'Fuente caída: verificación manual con evidencia (ADR 0004)',
+          'Proveedores en PENDIENTE DE REVISIÓN HUMANA, con decisión motivada (ADR 0007)',
+          'Régimen contractual sin resolver o contradictorio',
+          'Política versionada de tope individual',
         ],
       },
       {
