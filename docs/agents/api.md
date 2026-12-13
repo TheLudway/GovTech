@@ -1,0 +1,94 @@
+# Backend API (`backend/src/govtech_api`)
+
+Reference for agents extending the FastAPI service. `backend/README.md` has the run
+command and the endpoint list; Swagger UI (`/docs`) has the exact request/response
+schema for each one. This file holds what neither confesses: the gotchas that cost a
+live-data investigation to find the first time.
+
+## No database — everything is live or in-memory
+
+Every request hits the CROMA API directly (`CROMA_API_KEY` in `.env.local`); there is
+no persistence layer. Two different "no DB" shapes coexist, and mixing them up breaks
+tests:
+
+- **Process listing and bidder enrichment** (`classifier.py`, `bidders_enrichment.py`):
+  fully stateless. Every call re-fetches and re-derives from CROMA; nothing survives
+  between requests.
+- **Control previo** (`control_previo.py`, `ControlPrevioService`): stateful, but only
+  for the lifetime of the Python process. Validaciones, políticas de tope and the
+  Bitácora Auditable live in plain dicts/lists on the service instance, memoized once
+  per `create_app()` call. Restarting the server wipes it; each `create_app()` in a
+  test gets its own isolated instance (this is why tests can run in parallel without
+  fixtures resetting state).
+
+## CROMA only ever gives you one page — and it truncates silently
+
+`search_processes` takes `sort: "recent" | "oldest" | "value_desc" | "value_asc"` and
+`per_page`, but there is no working offset/cursor param. CROMA reports a `total` far
+larger than what it returns (e.g. `total: 1000`, `len(results): 100`), and the slice
+you get is always anchored to one end of that sort.
+
+Concretely: with the default `sort="recent"`, you only ever see the most recent
+`per_page` matches. If you need results from near the start of the Emergencia
+(`FECHA_SISMO = 2026-08-10`) — including any date-range filter with a `fecha_desde`/
+`fecha_hasta` close to that date — querying with `sort="recent"` returns **zero**
+results even though CROMA has hundreds that match, because the matching rows were
+truncated off the page before your filter ever runs.
+
+The rule any new date-aware filter must follow: when the filter implies you want an
+older slice, request CROMA with `sort="oldest"` and anchor `from_date` to the earliest
+date the filter cares about. `listar_procesos_emergencia` in `main.py` already does
+this (`hay_filtro_fecha` branch) — extend that branch, don't add a second one.
+
+## The emergency-relevance heuristic is for the default sweep, not for explicit search
+
+`evaluar_proceso_emergencia` scores every row against "does this text look like
+emergency-related SECOP contracting" and discards anything below threshold
+(`nivel="DESCARTADO"`), out of `construir_listado_con_polars` by default. That
+heuristic exists to make the zero-query seed sweep (`CONSULTAS_SEMILLA_EMERGENCIA`)
+return something plausible without the user asking for anything specific.
+
+It also silently nukes genuine keyword search: querying `busqueda=potabilizadora`
+against live CROMA returns ~40 raw matches, and the heuristic alone discards all but
+one of them, because most don't happen to mention "sismo" or another anchor term in
+the title.
+
+When the user explicitly names what they want (`busqueda` is set), relevance scoring
+must stop being a filter and become a label: pass `incluir_no_relevantes=True` to
+`construir_listado_con_polars`, which keeps every row and downgrades `DESCARTADO` to
+`POR_CONFIRMAR` instead of dropping it. Any new "the user asked for X directly"
+parameter should follow the same rule — the heuristic only gets to exclude rows when
+nobody asked for them by name.
+
+## Testing convention: red before green, `FakeCromaGateway`, both checks required
+
+Every behavior change starts with a failing test against `FakeCromaGateway`
+(`tests/test_emergencia_procesos.py`, `tests/test_proceso_detalle_bidders.py`) before
+touching the implementation — confirm RED, then make it GREEN. `FakeCromaGateway`
+takes per-source dicts keyed by query/document/NIT, including `Exception` instances to
+simulate a source failure per ADR-0004.
+
+A change isn't done until both pass:
+
+```bash
+cd backend
+uv run pytest tests/ -q
+uv run mypy
+```
+
+`mypy` runs in `strict` mode (`pyproject.toml`) — untyped `Any` leaks across a public
+function signature will fail it even if pytest is green.
+
+## Where the business rules live
+
+The domain pointer in the root `AGENTS.md` (`GLOSSARY.md`, `docs/adr/`) applies here
+too. The ADRs with direct code counterparts in this backend:
+
+- **ADR-0004** (verificación externa y falla de fuentes) → the `fallo_fuente` /
+  `estado_fuentes` / `verificaciones` handling in `bidders_enrichment.py`.
+- **ADR-0007** (reglas operativas de validación de proveedores) → `control_previo.py`
+  in full (régimen, trayectoria, Tope Individual).
+- **ADR-0002** (bitácora auditable de solo anexado) → `bitacora.py`.
+
+If you change behavior that touches one of these, check the ADR still describes it
+accurately — update the ADR in the same change rather than letting it drift.
