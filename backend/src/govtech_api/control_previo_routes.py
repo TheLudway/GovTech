@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import Callable
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Path, status
 
+from govtech_api.api_errors import ejecutar_servicio
 from govtech_api.bitacora import BitacoraEntradaDTO
 from govtech_api.control_previo import ControlPrevioService
 from govtech_api.control_previo_schemas import (
@@ -40,16 +40,6 @@ def requerir_coordinador(
         )
 
 
-@contextmanager
-def _ejecutar_servicio() -> Iterator[None]:
-    try:
-        yield
-    except KeyError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-
-
 def create_control_previo_router(
     resolve_service: Callable[[], ControlPrevioService],
 ) -> APIRouter:
@@ -79,7 +69,7 @@ def create_control_previo_router(
         req: ResolverRegimenRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             return service.resolver_regimen_humano(validacion_id, req)
 
     @router.post(
@@ -92,7 +82,7 @@ def create_control_previo_router(
         req: VerificarLegalRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             return await service.verificar_identidad_y_requisitos_legales(validacion_id, req)
 
     @router.post(
@@ -104,7 +94,7 @@ def create_control_previo_router(
     )
     def registrar_politica_tope(req: CrearPoliticaTopeRequest) -> PoliticaTopeIndividualDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             return service.registrar_politica_tope(req)
 
     @router.get(
@@ -126,7 +116,7 @@ def create_control_previo_router(
         req: RegistrarAsignacionProveedorRequest,
     ) -> AsignacionAcumuladaResponseDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             acumulado = service.registrar_asignacion_acumulada_emergencia(req)
         return AsignacionAcumuladaResponseDTO(
             emergencia_id=req.emergencia_id.strip(),
@@ -144,7 +134,7 @@ def create_control_previo_router(
         req: EvaluarTrayectoriaRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             return await service.evaluar_trayectoria_y_senales(validacion_id, req)
 
     @router.post(
@@ -158,7 +148,7 @@ def create_control_previo_router(
         req: ResolverRevisionHumanaRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        with _ejecutar_servicio():
+        with ejecutar_servicio():
             return service.resolver_revision_humana(validacion_id, req)
 
     @router.get(

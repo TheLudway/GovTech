@@ -5,21 +5,30 @@ command and the endpoint list; Swagger UI (`/docs`) has the exact request/respon
 schema for each one. This file holds what neither confesses: the gotchas that cost a
 live-data investigation to find the first time.
 
-## No database — everything is live or in-memory
+## Three state shapes coexist — know which one you're extending
 
-Every request hits the CROMA API directly (`CROMA_API_KEY` in `.env.local`); there is
-no persistence layer. Two different "no DB" shapes coexist, and mixing them up breaks
-tests:
+Most of the backend still has no persistence layer, but Actores (#24) introduced the
+first real one. Mixing these up breaks tests or silently loses data on restart:
 
 - **Process listing and bidder enrichment** (`classifier.py`, `bidders_enrichment.py`):
-  fully stateless. Every call re-fetches and re-derives from CROMA; nothing survives
+  fully stateless. Every request hits the CROMA API directly (`CROMA_API_KEY` in
+  `.env.local`); every call re-fetches and re-derives from CROMA, nothing survives
   between requests.
-- **Control previo** (`control_previo.py`, `ControlPrevioService`): stateful, but only
+- **Control previo** (`control_previo.py`, `ControlPrevioService`): in-memory, but only
   for the lifetime of the Python process. Validaciones, políticas de tope and the
   Bitácora Auditable live in plain dicts/lists on the service instance, memoized once
   per `create_app()` call. Restarting the server wipes it; each `create_app()` in a
   test gets its own isolated instance (this is why tests can run in parallel without
   fixtures resetting state).
+- **Actores y Compromiso Presupuestal** (`actores.py`, `ActorRepository`/`ActorService`):
+  real persistence via SQLite, because the ticket explicitly required it ("no en
+  memoria del proceso"). `ActorRepository.conectar(path)` opens the connection and
+  creates its tables; `create_app(actor_db_path=...)` wires it, defaulting to
+  `:memory:` (tests stay isolated the same way Control Previo's tests do, just via an
+  ephemeral SQLite connection instead of a fresh dict) while the production
+  entrypoint at the bottom of `main.py` passes a real file path
+  (`backend/data/actores.db`, gitignored). If a future module needs the same kind of
+  real persistence, follow this shape rather than reinventing a fourth one.
 
 ## CROMA only ever gives you one page — and it truncates silently
 
