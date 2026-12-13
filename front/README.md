@@ -48,6 +48,20 @@ también hará falta ese backend.
 | `src/app/facturas/` | Carga de prefacturas: servicio de la API, reglas, almacenamiento y pantalla. |
 | `src/app/datos-iniciales.ts` | Datos de demostración y migración única desde `govtech_rubros_v1`. |
 | `src/app/bitacora/` | Cliente HTTP de la bitácora del backend (`/api/bitacora`) y su pantalla en vivo. El front no guarda eventos. |
+| `src/app/proveedores/` | Cliente de `/api/control-previo`, store, pantallas de Proveedores y Revisión humana. |
+| `src/app/procesos/` | Pantalla de Procesos de emergencia con el control previo de cada oferente. |
+
+## Proveedores, Revisión humana y Procesos (pieza 3)
+
+- **Proveedores:** el Coordinador o el Actor llenan los datos del proveedor y del gasto. El front llama en orden a iniciar
+  validación, verificación legal y trayectoria, y muestra el Estado de Validación que decide el backend
+  (`VALIDADO`, `VALIDADO CON TOPE REDUCIDO`, `PENDIENTE DE REVISIÓN HUMANA`, `RECHAZADO`). El front no calcula ni guarda nada.
+- **Revisión humana** (solo Coordinador): lista los casos pendientes. Cada decisión exige motivo y evidencia; rechazar exige
+  confirmar inhabilidad o falsedad (ADR 0007). Si el régimen no está definido, primero se resuelve el régimen. Aquí también se
+  registra la política versionada de tope individual.
+- **Procesos de emergencia:** lista `GET /api/emergencia/procesos` y, por proceso, sus oferentes con el control previo en vivo.
+  Desde un oferente se puede ir a validarlo como proveedor.
+- Todo queda guardado en la base SQLite del backend y cada paso en la Bitácora.
 
 ## Bitácora (única, en el backend)
 

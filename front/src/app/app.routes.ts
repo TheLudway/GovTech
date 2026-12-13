@@ -1,4 +1,5 @@
-import { Routes } from '@angular/router';
+import { Type } from '@angular/core';
+import { Route, Routes } from '@angular/router';
 import { invitadoGuard, perfilGuard, sesionGuard } from './auth/auth.guards';
 import { BitacoraPage } from './bitacora/bitacora.page';
 import { FacturasPage } from './facturas/facturas.page';
@@ -15,7 +16,7 @@ import { RubrosPage } from './rubros/rubros.page';
 const APP = 'Control Previo';
 
 /** Módulos ya construidos. El resto del menú muestra ProximamentePage. */
-const PAGINAS = {
+const PAGINAS: Record<string, Type<unknown>> = {
   panel: PanelPage,
   empresas: EmpresasPage,
   configuracion: ConfiguracionPage,
@@ -23,7 +24,19 @@ const PAGINAS = {
   'catalogo-rubros': CatalogoPage,
   bitacora: BitacoraPage,
   facturas: FacturasPage,
-} as const;
+};
+
+/** Módulos que se cargan al abrirlos, para no crecer el paquete inicial. */
+const PAGINAS_DIFERIDAS: Record<string, () => Promise<Type<unknown>>> = {
+  procesos: () => import('./procesos/procesos.page').then((m) => m.ProcesosPage),
+  proveedores: () => import('./proveedores/proveedores.page').then((m) => m.ProveedoresPage),
+  revision: () => import('./proveedores/revision.page').then((m) => m.RevisionPage),
+};
+
+function pagina(ruta: string): Pick<Route, 'component' | 'loadComponent'> {
+  const diferida = PAGINAS_DIFERIDAS[ruta];
+  return diferida ? { loadComponent: diferida } : { component: PAGINAS[ruta] ?? ProximamentePage };
+}
 
 export const routes: Routes = [
   { path: 'login', component: LoginPage, canActivate: [invitadoGuard], title: `Ingresar · ${APP}` },
@@ -35,7 +48,7 @@ export const routes: Routes = [
       { path: '', pathMatch: 'full', redirectTo: 'panel' },
       ...ITEMS_MENU.map((item) => ({
         path: item.ruta,
-        component: PAGINAS[item.ruta as keyof typeof PAGINAS] ?? ProximamentePage,
+        ...pagina(item.ruta),
         canActivate: [perfilGuard],
         data: { item },
         title: `${item.titulo} · ${APP}`,
