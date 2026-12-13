@@ -4,8 +4,6 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-from govtech_api.rubros_schemas import SugerenciaReasignacionDTO
-
 EstadoAsignacion = Literal["APROBADA", "CANCELADA"]
 
 
@@ -48,13 +46,3 @@ class AsignacionDTO(BaseModel):
     fecha_cancelacion: str | None = None
     motivo_cancelacion: str | None = None
     bitacora_seqs: list[int] = Field(default_factory=list)
-
-
-class CupoInsuficienteDTO(BaseModel):
-    """Respuesta cuando una Asignación se bloquea por falta de Cupo Disponible del Rubro."""
-
-    detalle: str
-    rubro_codigo: str
-    monto_solicitado: int
-    cupo_disponible_cop: int
-    sugerencias_reasignacion: list[SugerenciaReasignacionDTO]

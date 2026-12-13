@@ -3,10 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, Path, status
 
 from govtech_api.api_errors import ejecutar_servicio
-from govtech_api.asignaciones import AsignacionService, CupoInsuficienteError
+from govtech_api.asignaciones import AsignacionService
 from govtech_api.asignaciones_schemas import (
     AsignacionDTO,
     CancelarAsignacionRequest,
@@ -24,23 +24,8 @@ def create_asignaciones_router(resolve_service: Callable[[], AsignacionService])
         summary="Solicitar una Asignación (Bloqueo Duro si falla Saldo, Validación, Cupo o Tope Individual)",
     )
     def solicitar_asignacion(req: SolicitarAsignacionRequest) -> AsignacionDTO:
-        try:
+        with ejecutar_servicio():
             return resolve_service().solicitar_asignacion(req)
-        except CupoInsuficienteError as exc:
-            raise HTTPException(
-                status_code=422,
-                detail={
-                    "mensaje": str(exc),
-                    "rubro_codigo": exc.rubro_codigo,
-                    "monto_solicitado": exc.monto_solicitado,
-                    "cupo_disponible_cop": exc.cupo_disponible_cop,
-                    "sugerencias_reasignacion": [s.model_dump() for s in exc.sugerencias_reasignacion],
-                },
-            ) from exc
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.get(
         "/{asignacion_id}",

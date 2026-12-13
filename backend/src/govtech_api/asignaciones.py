@@ -43,6 +43,16 @@ class CupoInsuficienteError(ValueError):
         self.cupo_disponible_cop = cupo_disponible_cop
         self.sugerencias_reasignacion = sugerencias_reasignacion
 
+    def to_detail(self) -> dict[str, object]:
+        """`api_errors.ejecutar_servicio()` usa esto en vez de aplanar el error a texto plano."""
+        return {
+            "mensaje": str(self),
+            "rubro_codigo": self.rubro_codigo,
+            "monto_solicitado": self.monto_solicitado,
+            "cupo_disponible_cop": self.cupo_disponible_cop,
+            "sugerencias_reasignacion": [s.model_dump() for s in self.sugerencias_reasignacion],
+        }
+
 
 class AsignacionRepository:
     """Persiste Asignaciones en SQLite: no vive en memoria del proceso."""
