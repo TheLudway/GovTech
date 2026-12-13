@@ -9,6 +9,8 @@ from fastapi import FastAPI, HTTPException, Path, Query
 
 from govtech_api.actores import ActorRepository, ActorService
 from govtech_api.actores_routes import create_actores_router
+from govtech_api.asignaciones import AsignacionRepository, AsignacionService
+from govtech_api.asignaciones_routes import create_asignaciones_router
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
 from govtech_api.bitacora import BitacoraAuditable
 from govtech_api.bitacora_routes import create_bitacora_router
@@ -45,6 +47,7 @@ def create_app(
     ahora: Callable[[], datetime] | None = None,
     actor_db_path: str | None = None,
     rubro_db_path: str | None = None,
+    asignacion_db_path: str | None = None,
 ) -> FastAPI:
     # Una sola Bitácora Auditable por aplicación: la comparten Control Previo y el resto de módulos.
     bitacora_unica = bitacora if bitacora is not None else BitacoraAuditable()
@@ -379,6 +382,26 @@ def create_app(
 
     # Agregar router de control previo
     application.include_router(create_control_previo_router(resolve_control_previo_service))
+
+    # Asignación con cupo: depende de Actores (Saldo), Rubros (Cupo) y Control Previo (Validación y
+    # Tope Individual), ya resueltos arriba. Misma persistencia real en SQLite que los anteriores.
+    asignacion_repo = AsignacionRepository.conectar(asignacion_db_path or ":memory:")
+    asignacion_service_holder: dict[str, AsignacionService] = {}
+
+    def resolve_asignacion_service() -> AsignacionService:
+        if "instance" not in asignacion_service_holder:
+            asignacion_service_holder["instance"] = AsignacionService(
+                repo=asignacion_repo,
+                resolve_actor_service=resolve_actor_service,
+                resolve_rubro_service=resolve_rubro_service,
+                resolve_control_previo_service=resolve_control_previo_service,
+                today=get_today,
+                bitacora=bitacora_unica,
+            )
+        return asignacion_service_holder["instance"]
+
+    application.include_router(create_asignaciones_router(resolve_asignacion_service))
+
     # Bitácora unificada: lectura filtrable con integridad y anexado para el resto de módulos
     application.include_router(
         create_bitacora_router(
@@ -390,4 +413,8 @@ def create_app(
     return application
 
 
-app = create_app(actor_db_path="data/actores.db", rubro_db_path="data/rubros.db")
+app = create_app(
+    actor_db_path="data/actores.db",
+    rubro_db_path="data/rubros.db",
+    asignacion_db_path="data/asignaciones.db",
+)

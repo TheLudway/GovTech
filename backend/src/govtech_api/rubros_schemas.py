@@ -62,3 +62,11 @@ class ResumenRubrosDTO(BaseModel):
     distribuido_pb: int
     reserva_pb: int
     reserva_cop: int
+
+
+class SugerenciaReasignacionDTO(BaseModel):
+    """Origen candidato para mover puntos porcentuales y cubrir un faltante de Cupo Disponible."""
+
+    origen: str
+    puntos_pb_sugeridos: int
+    cupo_disponible_cop: int
