@@ -40,7 +40,7 @@ también hará falta ese backend.
 | `src/app/croma/croma-auth.interceptor.ts` | Agrega `Authorization` solo a las peticiones `/croma/...`. |
 | `src/app/app.ts` / `app.html` | Campo de llave, filtros, tabla y paginación (Bootstrap). |
 | `proxy.conf.mjs` | Proxy `/croma` → `https://api.croma.run`, con la llave del `.env` como respaldo. |
-| `src/app/emergencias/` | Buscador sobre la API de procesos (`buscador-emergencias.*`, usado en Rubros y topes), vínculo de registros y consulta de emergencias. |
+| `src/app/emergencias/` | Buscador sobre la API de procesos (`buscador-emergencias.*`, usado en Rubros y topes) y vínculo de registros. |
 | `src/app/rubros/catalogo.*` | Catálogo global de rubros (sin dinero), compartido entre emergencias. |
 | `src/app/rubros/rubros.domain.ts` | Reglas de topes por emergencia, en funciones puras para poder moverlas al backend. |
 | `src/app/rubros/rubros.store.ts` | Configuración presupuestal por emergencia: compromisos, rubros asociados, excepción al 100 % y bitácora. |
@@ -57,8 +57,8 @@ también hará falta ese backend.
   objeto, enlace a SECOP, clasificación, `as_of`), criterios de búsqueda, nombre, tipo, justificación, quién y cuándo.
   Queda en la bitácora. Un registro solo se puede vincular una vez.
 - Ese id es la clave de su configuración de Rubros y topes. Al asociar rubros se propone el que sugiere la API.
-- La pantalla **Emergencias** solo consulta lo vinculado. Los registros manuales anteriores (incluida la demostración)
-  se conservan en solo lectura.
+- No hay pantalla de Emergencias: el registro se busca y se elige en la API desde Rubros y topes. Los registros
+  manuales anteriores (incluida la demostración) se conservan y se pueden seguir seleccionando.
 - La API no permite CORS: el navegador llama a `/api/...` y `proxy.conf.mjs` reenvía a `http://10.23.184.77:8000`
   (se puede cambiar con `GOVTECH_API_URL` en `.env`). Requiere acceso a la red interna.
 ## Rubros y topes por emergencia (pieza 2 del reto)
@@ -73,6 +73,9 @@ también hará falta ese backend.
 - Todo cambio exige motivo y queda en la bitácora con el antes y el después.
 - Migración: la primera vez, `govtech_rubros_v1` pasa a la emergencia de demostración. Se ejecuta una sola vez, nunca
   sobrescribe una configuración existente y no borra la clave anterior.
+- La pantalla es un asistente de 4 pasos (Registro, Fondos, Rubros, Revisión). Abre en el primer paso pendiente,
+  dice "Qué hacer ahora" y, tras cada acción, muestra el resultado, resalta lo cambiado y ofrece el siguiente paso.
+  Los montos se muestran en millones ($ 118.000 M); el valor exacto aparece al pasar el mouse.
 - Todo se guarda en `localStorage` del navegador; en producción debe ir al backend.
 ## Pruebas
 

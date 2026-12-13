@@ -1,277 +1,384 @@
 @let resumen = store.resumen();
 @let emergencia = store.emergencia();
 
-@if (store.puedeEditar()) {
-  <app-buscador-emergencias class="d-block" (seleccionada)="alSeleccionarDesdeBuscador($event)"></app-buscador-emergencias>
-}
-
-<!-- Emergencia seleccionada -->
-<section class="card mb-4">
-  <div class="card-body d-flex flex-wrap align-items-center gap-3">
-    <span class="tarjeta-modulo-icono"><i class="bi bi-exclamation-octagon"></i></span>
-    <div class="flex-grow-1">
-      <label class="form-label small text-body-secondary mb-1" for="sel-emergencia">Emergencia</label>
-      <select id="sel-emergencia" class="form-select" [value]="emergencia?.id ?? ''" (change)="cambiarEmergencia($any($event.target).value)">
-        @for (e of emergencias.emergencias(); track e.id) {
-          <option [value]="e.id" [selected]="e.id === emergencia?.id">{{ e.nombre }} · {{ e.id }}</option>
-        }
-      </select>
-    </div>
-    <a routerLink="/emergencias" class="btn btn-light"><i class="bi bi-list-check"></i> Emergencias vinculadas</a>
-  </div>
-  @if (emergencia?.registroApi; as ra) {
-    <div class="card-footer small d-flex flex-wrap gap-2 align-items-center">
-      <span class="badge rounded-pill bg-info-subtle text-info-emphasis"><i class="bi bi-link-45deg"></i> Registro API</span>
-      <code>{{ ra.id }}</code> · {{ ra.entidad.nombre }}
-      @if (ra.urlSecop) {
-        · <a [href]="ra.urlSecop" target="_blank" rel="noopener noreferrer">SECOP <i class="bi bi-box-arrow-up-right"></i></a>
+<div class="asistente">
+  <!-- Contexto: qué estoy configurando -->
+  @if (emergencia && resumen) {
+    <div class="barra-contexto">
+      <span class="contexto-registro" [attr.title]="emergencia.nombre">
+        <i class="bi bi-link-45deg"></i> {{ emergencia.nombre }}
+      </span>
+      <span [attr.title]="completo(resumen.bolsaTotal)"><small>Bolsa</small> {{ resumen.bolsaTotal | copCorto }}</span>
+      <span><small>Repartido</small> {{ resumen.distribuidoPb / 100 | number: '1.0-2' }} %</span>
+      <span [attr.title]="completo(resumen.totalCupo)"><small>Disponible</small> {{ resumen.totalCupo | copCorto }}</span>
+      @if (resumen.rubrosSobreTope > 0) {
+        <span class="badge rounded-pill bg-danger"><i class="bi bi-lock-fill"></i> {{ resumen.rubrosSobreTope }} sobre el tope</span>
       }
-      <span class="text-body-secondary ms-auto">La API sugiere <code>{{ ra.clasificacion.rubroSugerido.id }}</code> {{ ra.clasificacion.rubroSugerido.nombre }}</span>
     </div>
   }
-</section>
 
-@if (!emergencia || !resumen) {
-  <div class="card"><div class="card-body text-center text-body-secondary py-5">Registra o selecciona una emergencia.</div></div>
-} @else {
-  <div class="alert alert-demo d-flex align-items-start gap-2 mb-4" role="note">
-    <i class="bi bi-flask"></i>
+  <!-- Pasos -->
+  <ol class="pasos-asistente" aria-label="Pasos">
+    @for (p of PASOS; track p.n) {
+      <li>
+        <button type="button" class="paso-boton" [class.actual]="paso() === p.n" [class.hecho]="completos()[p.n]"
+          (click)="irA(p.n)" [attr.aria-current]="paso() === p.n ? 'step' : null" [attr.aria-label]="'Paso ' + p.n + ': ' + p.titulo">
+          <span class="paso-circulo">
+            @if (completos()[p.n] && paso() !== p.n) {
+              <i class="bi bi-check-lg"></i>
+            } @else {
+              {{ p.n }}
+            }
+          </span>
+          <span class="paso-texto"><strong>{{ p.titulo }}</strong><small>{{ p.detalle }}</small></span>
+        </button>
+      </li>
+    }
+  </ol>
+
+  <!-- Qué hacer ahora -->
+  <div class="guia" role="note">
+    <i class="bi bi-signpost-2"></i>
     <div>
-      <strong>Compromisos simulados.</strong> La Bolsa Total suma solo los compromisos VERIFICADOS; los PRESENTADOS no
-      suman y los ANULADOS dejan de sumar. Los topes, cupos y bloqueos sí aplican las reglas reales (ADR 0001).
+      <strong>Qué hacer ahora</strong>
+      <p class="mb-0">{{ guia() }}</p>
     </div>
   </div>
 
+  <!-- Resultado de la última acción y siguiente paso -->
   @if (aviso(); as a) {
-    <div class="alert alert-success d-flex align-items-center gap-2" role="status">
-      <i class="bi bi-check2-circle"></i> {{ a }}
-      <button type="button" class="btn-close ms-auto" aria-label="Cerrar" (click)="aviso.set(null)"></button>
+    <div class="alert alert-success resultado" role="status">
+      <i class="bi bi-check2-circle"></i>
+      <div class="flex-grow-1">
+        <div>{{ a.texto }}</div>
+        @if (a.asociarOtro || a.siguiente) {
+          <div class="d-flex flex-wrap gap-2 mt-2">
+            @if (a.asociarOtro && store.puedeEditar()) {
+              <button type="button" class="btn btn-sm btn-outline-success" (click)="abrir({ tipo: 'asociar' })">
+                <i class="bi bi-plus-circle"></i> Asociar otro rubro
+              </button>
+            }
+            @if (a.siguiente; as s) {
+              <button type="button" class="btn btn-sm btn-success" (click)="irA(s.paso)">
+                {{ s.etiqueta }} <i class="bi bi-arrow-right"></i>
+              </button>
+            }
+          </div>
+        }
+      </div>
+      <button type="button" class="btn-close" aria-label="Cerrar" (click)="aviso.set(null)"></button>
     </div>
   }
 
-  @if (store.config()?.excepcion; as ex) {
+  @if ((paso() === 3 || paso() === 4) && store.config()?.excepcion; as ex) {
     <div class="alert alert-warning d-flex align-items-start gap-2" role="status">
       <i class="bi bi-exclamation-triangle-fill"></i>
       <div>
-        <strong>Excepción vigente: la suma de porcentajes es {{ resumen.distribuidoPb / 100 | number: '1.0-2' }} %.</strong>
+        <strong>Excepción vigente: la suma de porcentajes es {{ (resumen?.distribuidoPb ?? 0) / 100 | number: '1.0-2' }} %.</strong>
         Autorizada por {{ ex.confirmadaPor }} el {{ ex.confirmadaEn | date: 'medium' }}. Justificación: {{ ex.justificacion }}
       </div>
     </div>
   }
 
-  <!-- Indicadores -->
-  <div class="row g-3 mb-4">
-    <div class="col-12 col-sm-6 col-xl-3">
-      <div class="kpi">
-        <span class="kpi-icono"><i class="bi bi-bank"></i></span>
-        <div>
-          <small>Bolsa Total</small>
-          <strong>$ {{ resumen.bolsaTotal | number: '1.0-0' }}</strong>
-          <span class="kpi-nota">{{ resumen.compromisosVerificados }} compromisos verificados · $ {{ resumen.presentado | number: '1.0-0' }} presentados (no suman)</span>
-        </div>
-      </div>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      <div class="kpi" [class.kpi-alerta]="resumen.superaCien">
-        <span class="kpi-icono"><i class="bi bi-pie-chart"></i></span>
-        <div>
-          <small>Distribuido en rubros</small>
-          <strong>{{ resumen.distribuidoPb / 100 | number: '1.0-2' }} %</strong>
-          <span class="kpi-nota">
-            {{ resumen.superaCien ? 'Supera el 100 % por excepción' : 'Reserva ' + (resumen.reservaPb / 100) + ' % · $ ' + (resumen.reservaMonto | number: '1.0-0') }}
-          </span>
-        </div>
-      </div>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      <div class="kpi">
-        <span class="kpi-icono kpi-icono-neutro"><i class="bi bi-cash-coin"></i></span>
-        <div>
-          <small>Cupo disponible</small>
-          <strong>$ {{ resumen.totalCupo | number: '1.0-0' }}</strong>
-          <span class="kpi-nota">Asignado $ {{ resumen.totalAsignado | number: '1.0-0' }}</span>
-        </div>
-      </div>
-    </div>
-    <div class="col-12 col-sm-6 col-xl-3">
-      <div class="kpi" [class.kpi-alerta]="resumen.rubrosSobreTope > 0">
-        <span class="kpi-icono" [class.kpi-icono-alerta]="resumen.rubrosSobreTope > 0">
-          <i class="bi" [class.bi-lock-fill]="resumen.rubrosSobreTope > 0" [class.bi-shield-check]="resumen.rubrosSobreTope === 0"></i>
-        </span>
-        <div>
-          <small>Rubros sobre tope</small>
-          <strong>{{ resumen.rubrosSobreTope }}</strong>
-          <span class="kpi-nota">{{ resumen.rubrosCercaDelTope }} cerca del tope (≥ 90 %)</span>
-        </div>
-      </div>
-    </div>
-  </div>
-
-  <!-- Distribución -->
-  <section class="card mb-4">
-    <div class="card-body">
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-        <h2 class="h6 mb-0">Distribución de la Bolsa Total</h2>
-        <span class="small text-body-secondary">Tope = Bolsa Total × porcentaje · Cupo = tope − asignado</span>
-      </div>
-      <div class="barra-distribucion" role="img" aria-label="Distribución de porcentajes por rubro">
-        @for (s of segmentos(); track s.id) {
-          <span class="segmento" [class.segmento-reserva]="s.id === RESERVA" [style.width]="s.ancho" [style.background]="s.color || null" [attr.title]="s.nombre + ': ' + s.pb / 100 + ' %'">
-            @if (s.pb >= 600) {
-              {{ s.pb / 100 | number: '1.0-2' }} %
-            }
-          </span>
-        }
-      </div>
-      <div class="leyenda mt-3">
-        @for (s of segmentos(); track s.id) {
-          <span><i class="punto" [class.punto-reserva]="s.id === RESERVA" [style.background]="s.color || null"></i>{{ s.nombre }}</span>
-        }
-      </div>
-    </div>
-  </section>
-
-  <!-- Rubros de la emergencia -->
-  <section class="card mb-4">
-    <div class="card-header d-flex flex-wrap align-items-center gap-2 py-3">
-      <h2 class="h6 mb-0 me-auto">Rubros y topes de la emergencia</h2>
-      @if (store.puedeEditar()) {
-        <button type="button" class="btn btn-sm btn-outline-primary" (click)="abrir({ tipo: 'reasignar' })" [disabled]="!filas().length">
-          <i class="bi bi-arrow-left-right"></i> Reasignar porcentaje
-        </button>
-        <button type="button" class="btn btn-sm btn-primary" (click)="abrir({ tipo: 'asociar' })" [disabled]="!store.disponibles().length">
-          <i class="bi bi-plus-lg"></i> Asociar rubro
-        </button>
-      } @else {
-        <span class="badge rounded-pill text-bg-light border"><i class="bi bi-eye"></i> Solo lectura</span>
-      }
-    </div>
-    <div class="table-responsive">
-      <table class="table align-middle mb-0 tabla-rubros">
-        <thead>
-          <tr>
-            <th>Rubro</th>
-            <th class="text-end">% máximo</th>
-            <th class="text-end">Tope</th>
-            <th class="text-end">Asignado</th>
-            <th class="text-end">Cupo disponible</th>
-            <th style="min-width: 150px">Uso del tope</th>
-            <th>Estado</th>
-            @if (store.puedeEditar()) {
-              <th class="text-end">Acciones</th>
-            }
-          </tr>
-        </thead>
-        <tbody>
-          @for (r of filas(); track r.codigo) {
-            <tr [class.fila-sobre-tope]="r.estado === 'SOBRE_TOPE'" [class.fila-cerca]="r.cercaDelTope">
-              <td>
-                <div class="d-flex align-items-center gap-2">
-                  <i class="punto" [style.background]="r.color"></i>
-                  <div>
-                    <div class="fw-semibold">{{ r.nombre }}</div>
-                    <div class="small text-body-secondary">
-                      <code>{{ r.codigo }}</code>
-                      @if (r.inactivo) {
-                        · <span class="text-warning-emphasis">inactivo en el catálogo</span>
-                      }
-                    </div>
-                  </div>
-                </div>
-              </td>
-              <td class="text-end fw-semibold">{{ r.porcentajePb / 100 | number: '1.0-2' }} %</td>
-              <td class="text-end text-nowrap">$ {{ r.tope | number: '1.0-0' }}</td>
-              <td class="text-end text-nowrap">$ {{ r.asignado | number: '1.0-0' }}</td>
-              <td class="text-end text-nowrap" [class.text-danger]="r.cupo === 0">
-                $ {{ r.cupo | number: '1.0-0' }}
-                @if (r.exceso > 0) {
-                  <div class="small text-danger">Exceso $ {{ r.exceso | number: '1.0-0' }}</div>
-                }
-              </td>
-              <td>
-                <div class="barra-uso" [attr.data-nivel]="r.nivel"><span [style.width]="usoBarra(r.uso)"></span></div>
-                <small [class.text-warning-emphasis]="r.cercaDelTope" [class.text-danger]="r.estado === 'SOBRE_TOPE'" [class.text-body-secondary]="r.nivel === 'ok'">
-                  {{ r.tope > 0 ? (r.uso | percent: '1.0-1') : '—' }}
-                </small>
-              </td>
-              <td>
-                @if (r.estado === 'SOBRE_TOPE') {
-                  <span class="badge rounded-pill bg-danger"><i class="bi bi-lock-fill"></i> SOBRE_TOPE</span>
-                  <div class="small text-danger mt-1">Incrementos bloqueados</div>
-                } @else {
-                  <span class="badge rounded-pill bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle"></i> DENTRO_DEL_TOPE</span>
-                  @if (r.cercaDelTope) {
-                    <div class="small text-warning-emphasis mt-1"><i class="bi bi-exclamation-circle"></i> Cerca del tope</div>
-                  }
-                }
-              </td>
+  @if (paso() !== 1 && !emergencia) {
+    <div class="card"><div class="card-body text-center py-5">
+      <p class="text-body-secondary">Primero elige el registro de la API que vas a configurar.</p>
+      <button type="button" class="btn btn-primary" (click)="irA(1)"><i class="bi bi-arrow-left"></i> Ir al paso 1</button>
+    </div></div>
+  } @else {
+    @switch (paso()) {
+      <!-- Paso 1: registro de la API -->
+      @case (1) {
+        <section class="card paso-config">
+          <div class="card-body">
+            <header class="paso-config-cabecera">
+              <div class="flex-grow-1">
+                <h2>Registro de la API</h2>
+                <p>El proceso de la API de emergencias al que le vas a repartir la bolsa en rubros.</p>
+              </div>
               @if (store.puedeEditar()) {
-                <td class="text-end text-nowrap">
-                  <button type="button" class="btn btn-sm btn-light" (click)="abrir({ tipo: 'modificar', codigo: r.codigo })" title="Modificar porcentaje o valor asignado" [attr.aria-label]="'Modificar ' + r.nombre">
-                    <i class="bi bi-pencil"></i>
-                  </button>
-                  <button type="button" class="btn btn-sm btn-light" (click)="abrir({ tipo: 'reasignar', origen: r.codigo })" title="Mover porcentaje a otro rubro" [attr.aria-label]="'Reasignar desde ' + r.nombre">
-                    <i class="bi bi-arrow-left-right"></i>
-                  </button>
-                  <button type="button" class="btn btn-sm btn-light text-danger" (click)="abrir({ tipo: 'quitar', codigo: r.codigo })" title="Quitar de la emergencia" [attr.aria-label]="'Quitar ' + r.nombre">
-                    <i class="bi bi-dash-circle"></i>
-                  </button>
-                </td>
+                <button type="button" class="btn btn-sm" [class.btn-primary]="!mostrarBuscador()" [class.btn-light]="mostrarBuscador()" (click)="mostrarBuscador.set(!mostrarBuscador())">
+                  <i class="bi" [class.bi-search]="!mostrarBuscador()" [class.bi-x-lg]="mostrarBuscador()"></i>
+                  {{ mostrarBuscador() ? 'Cerrar buscador' : 'Buscar otro registro' }}
+                </button>
               }
-            </tr>
-          } @empty {
-            <tr>
-              <td colspan="8" class="text-center text-body-secondary py-4">Esta emergencia aún no tiene rubros asociados.</td>
-            </tr>
-          }
-        </tbody>
-        @if (filas().length) {
-          <tfoot>
-            <tr class="fw-semibold">
-              <td>Total</td>
-              <td class="text-end">{{ resumen.distribuidoPb / 100 | number: '1.0-2' }} %</td>
-              <td class="text-end text-nowrap">$ {{ resumen.totalTopes | number: '1.0-0' }}</td>
-              <td class="text-end text-nowrap">$ {{ resumen.totalAsignado | number: '1.0-0' }}</td>
-              <td class="text-end text-nowrap">$ {{ resumen.totalCupo | number: '1.0-0' }}</td>
-              <td colspan="3"></td>
-            </tr>
-          </tfoot>
-        }
-      </table>
-    </div>
-  </section>
+            </header>
 
-  <app-compromisos-card class="d-block mb-4"></app-compromisos-card>
-  <app-catalogo-card class="d-block mb-4" (asociar)="abrir({ tipo: 'asociar', codigo: $event })"></app-catalogo-card>
+            @if (mostrarBuscador() && store.puedeEditar()) {
+              <app-buscador-emergencias class="d-block mt-3" (seleccionada)="alSeleccionarDesdeBuscador($event)"></app-buscador-emergencias>
+            }
 
-  <!-- Últimos cambios -->
-  <section class="card">
-    <div class="card-header d-flex align-items-center py-3">
-      <h2 class="h6 mb-0 me-auto">Últimos cambios de esta emergencia</h2>
-      <a routerLink="/bitacora" class="small">Ver bitácora completa <i class="bi bi-arrow-right"></i></a>
-    </div>
-    <ul class="list-group list-group-flush">
-      @for (e of ultimosCambios(); track e.seq) {
-        <li class="list-group-item">
-          <div class="d-flex flex-wrap gap-2 justify-content-between">
-            <span class="fw-semibold">{{ e.descripcion }}</span>
-            <small class="text-body-secondary">#{{ e.seq }} · {{ e.fecha | date: 'medium' }}</small>
+            @if (emergencias.emergencias().length) {
+              <div class="mt-3">
+                <label class="form-label small text-body-secondary mb-1" for="sel-emergencia">Registro que estás configurando</label>
+                <select id="sel-emergencia" class="form-select" [value]="emergencia?.id ?? ''" (change)="cambiarEmergencia($any($event.target).value)">
+                  @for (e of emergencias.emergencias(); track e.id) {
+                    <option [value]="e.id" [selected]="e.id === emergencia?.id">{{ e.nombre }}{{ e.demo ? ' (demostración)' : '' }}</option>
+                  }
+                </select>
+              </div>
+            }
+
+            @if (emergencia) {
+              <div class="registro-actual mt-3">
+                @if (emergencia.registroApi; as ra) {
+                  <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                    <span class="badge rounded-pill bg-info-subtle text-info-emphasis"><i class="bi bi-link-45deg"></i> Vinculado a la API</span>
+                    <code class="small">{{ ra.id }}</code>
+                    @if (ra.urlSecop) {
+                      <a class="small" [href]="ra.urlSecop" target="_blank" rel="noopener noreferrer">Ver en SECOP <i class="bi bi-box-arrow-up-right"></i></a>
+                    }
+                  </div>
+                  <div class="small">{{ ra.entidad.nombre }} · {{ ra.entidad.municipio }}{{ ra.entidad.municipio && ra.entidad.departamento ? ', ' : '' }}{{ ra.entidad.departamento }}</div>
+                  <div class="small text-body-secondary texto-recortado">{{ ra.descripcion || ra.objeto }}</div>
+                  <div class="small mt-1">
+                    <i class="bi bi-lightbulb text-warning"></i> La API sugiere el rubro <code>{{ ra.clasificacion.rubroSugerido.id }}</code> {{ ra.clasificacion.rubroSugerido.nombre }}
+                  </div>
+                } @else {
+                  <div class="small text-body-secondary">
+                    <span class="badge rounded-pill text-bg-light border">Registro anterior</span>
+                    {{ emergencia.demo ? 'Dato de demostración.' : '' }} No está vinculado a la API de procesos.
+                  </div>
+                }
+              </div>
+            } @else if (!mostrarBuscador()) {
+              <p class="text-body-secondary small mt-3 mb-0">Todavía no hay registros. Usa "Buscar otro registro" para elegir uno de la API.</p>
+            }
           </div>
-          <div class="small text-body-secondary">{{ e.usuario }} · Motivo: {{ e.motivo }}</div>
-        </li>
-      } @empty {
-        <li class="list-group-item text-body-secondary">Sin cambios registrados.</li>
+        </section>
       }
-    </ul>
-    @if (store.puedeEditar()) {
-      <div class="card-footer text-end">
-        <button type="button" class="btn btn-sm btn-link text-danger" (click)="abrir({ tipo: 'reiniciar' })">
-          <i class="bi bi-arrow-counterclockwise"></i> Reiniciar datos de demostración
-        </button>
+
+      <!-- Paso 2: fondos -->
+      @case (2) {
+        <app-compromisos-card class="d-block" [resaltado]="resaltado()" (cambio)="alCambiarCompromiso($event)"></app-compromisos-card>
+      }
+
+      <!-- Paso 3: reparto por rubro -->
+      @case (3) {
+        <section class="card paso-config">
+          <div class="card-body">
+            <header class="paso-config-cabecera">
+              <div class="flex-grow-1">
+                <h2>Cómo se reparte por rubro</h2>
+                <p>
+                  Cada rubro recibe un porcentaje de la bolsa ({{ (resumen?.bolsaTotal ?? 0) | copCorto }}). Ese porcentaje fija su tope en pesos.
+                  @if ((resumen?.reservaPb ?? 0) > 0) {
+                    Queda <strong>{{ (resumen?.reservaPb ?? 0) / 100 | number: '1.0-2' }} %</strong> sin repartir.
+                  }
+                </p>
+              </div>
+              @if (store.puedeEditar()) {
+                <div class="d-flex flex-wrap gap-2">
+                  <a routerLink="/catalogo-rubros" class="btn btn-sm btn-light"><i class="bi bi-collection"></i> Catálogo de rubros</a>
+                  <button type="button" class="btn btn-sm btn-outline-primary" (click)="abrir({ tipo: 'reasignar' })" [disabled]="!filas().length">
+                    <i class="bi bi-arrow-left-right"></i> Mover porcentaje
+                  </button>
+                  <button type="button" class="btn btn-sm btn-primary" (click)="abrir({ tipo: 'asociar' })" [disabled]="!store.disponibles().length">
+                    <i class="bi bi-plus-lg"></i> Asociar rubro
+                  </button>
+                </div>
+              } @else {
+                <span class="badge rounded-pill text-bg-light border"><i class="bi bi-eye"></i> Solo lectura</span>
+              }
+            </header>
+            <ng-container *ngTemplateOutlet="listaRubros; context: { acciones: store.puedeEditar() }"></ng-container>
+          </div>
+        </section>
+      }
+
+      <!-- Paso 4: revisión -->
+      @case (4) {
+        @if (resumen) {
+          <section class="card resumen-bolsa mb-4">
+            <div class="card-body">
+              <p class="resumen-frase">
+                Hay <strong [attr.title]="completo(resumen.bolsaTotal)">{{ resumen.bolsaTotal | copCorto }}</strong> para esta emergencia.
+                @if (filas().length) {
+                  Se repartió el <strong>{{ resumen.distribuidoPb / 100 | number: '1.0-2' }} %</strong> en {{ filas().length }} {{ filas().length === 1 ? 'rubro' : 'rubros' }}
+                  @if (resumen.reservaPb > 0) {
+                    y queda <strong [attr.title]="completo(resumen.reservaMonto)">{{ resumen.reservaMonto | copCorto }}</strong> ({{ resumen.reservaPb / 100 | number: '1.0-2' }} %) sin repartir.
+                  } @else {
+                    y no queda nada sin repartir.
+                  }
+                } @else {
+                  Todavía no se reparte en rubros.
+                }
+              </p>
+
+              <div class="cifras">
+                <div [attr.title]="completo(resumen.totalTopes)"><small>Topes de los rubros</small><strong>{{ resumen.totalTopes | copCorto }}</strong></div>
+                <div [attr.title]="completo(resumen.totalAsignado)"><small>Ya asignado</small><strong>{{ resumen.totalAsignado | copCorto }}</strong></div>
+                <div [attr.title]="completo(resumen.totalCupo)"><small>Disponible para asignar</small><strong class="text-success">{{ resumen.totalCupo | copCorto }}</strong></div>
+                <div [class.cifra-alerta]="resumen.rubrosSobreTope > 0">
+                  <small>Rubros con alerta</small>
+                  <strong>
+                    @if (resumen.rubrosSobreTope > 0) {
+                      <span class="text-danger">{{ resumen.rubrosSobreTope }} sobre el tope</span>
+                    } @else if (resumen.rubrosCercaDelTope > 0) {
+                      <span class="text-warning-emphasis">{{ resumen.rubrosCercaDelTope }} cerca del tope</span>
+                    } @else {
+                      <span class="text-success">Ninguno</span>
+                    }
+                  </strong>
+                </div>
+              </div>
+
+              @if (segmentos().length) {
+                <div class="barra-distribucion mt-3" role="img" aria-label="Reparto de la bolsa por rubro">
+                  @for (s of segmentos(); track s.id) {
+                    <span class="segmento" [class.segmento-reserva]="s.id === RESERVA" [style.width]="s.ancho" [style.background]="s.color || null" [attr.title]="s.nombre + ': ' + s.pb / 100 + ' %'">
+                      @if (s.pb >= 600) {
+                        {{ s.pb / 100 | number: '1.0-2' }} %
+                      }
+                    </span>
+                  }
+                </div>
+                <div class="leyenda mt-2">
+                  @for (s of segmentos(); track s.id) {
+                    <span><i class="punto" [class.punto-reserva]="s.id === RESERVA" [style.background]="s.color || null"></i>{{ s.nombre }}</span>
+                  }
+                </div>
+              }
+
+              <details class="como-se-calcula mt-3">
+                <summary>¿Cómo se calcula?</summary>
+                <ul>
+                  <li><strong>Bolsa</strong> = suma de los compromisos <em>verificados</em> (paso 2). Los presentados no cuentan.</li>
+                  <li><strong>Tope de un rubro</strong> = Bolsa × su porcentaje. Si la bolsa cambia, el tope cambia solo.</li>
+                  <li><strong>Disponible</strong> = Tope − lo ya asignado.</li>
+                  <li><strong>Sobre el tope</strong>: lo asignado supera el tope (por ejemplo, porque bajó la bolsa). Se conserva lo asignado, pero no se puede aumentar.</li>
+                  <li>La suma de porcentajes no puede pasar de 100 %, salvo una excepción justificada.</li>
+                </ul>
+              </details>
+            </div>
+          </section>
+
+          <section class="card paso-config mb-4">
+            <div class="card-body">
+              <header class="paso-config-cabecera">
+                <div class="flex-grow-1"><h2>Rubros</h2><p>Estado de cada rubro frente a su tope.</p></div>
+              </header>
+              <ng-container *ngTemplateOutlet="listaRubros; context: { acciones: false }"></ng-container>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header d-flex align-items-center py-3">
+              <h2 class="h6 mb-0 me-auto"><i class="bi bi-clock-history"></i> Últimos cambios de este registro</h2>
+              <a routerLink="/bitacora" class="small">Ver bitácora completa <i class="bi bi-arrow-right"></i></a>
+            </div>
+            <ul class="list-group list-group-flush">
+              @for (e of ultimosCambios(); track e.seq) {
+                <li class="list-group-item">
+                  <div class="d-flex flex-wrap gap-2 justify-content-between">
+                    <span class="fw-semibold">{{ e.descripcion }}</span>
+                    <small class="text-body-secondary">{{ e.fecha | date: 'medium' }}</small>
+                  </div>
+                  <div class="small text-body-secondary">{{ e.usuario }} · Motivo: {{ e.motivo }}</div>
+                </li>
+              } @empty {
+                <li class="list-group-item text-body-secondary">Sin cambios registrados.</li>
+              }
+            </ul>
+            @if (store.puedeEditar()) {
+              <div class="card-footer text-end">
+                <button type="button" class="btn btn-sm btn-link text-danger" (click)="abrir({ tipo: 'reiniciar' })">
+                  <i class="bi bi-arrow-counterclockwise"></i> Reiniciar datos de demostración
+                </button>
+              </div>
+            }
+          </section>
+        }
+      }
+    }
+  }
+
+  <!-- Navegación entre pasos -->
+  <nav class="nav-asistente" aria-label="Navegación entre pasos">
+    @if (paso() > 1) {
+      <button type="button" class="btn btn-light" (click)="anterior()"><i class="bi bi-arrow-left"></i> Anterior</button>
+    }
+    <span class="small text-body-secondary mx-auto">Paso {{ paso() }} de {{ PASOS.length }}</span>
+    @if (paso() < 4) {
+      <button type="button" class="btn" [class.btn-primary]="completos()[paso()]" [class.btn-outline-primary]="!completos()[paso()]" (click)="siguiente()">
+        Siguiente: {{ PASOS[paso()].titulo }} <i class="bi bi-arrow-right"></i>
+      </button>
+    }
+  </nav>
+</div>
+
+<ng-template #listaRubros let-acciones="acciones">
+  <div class="lista-rubros mt-3">
+    @for (r of filas(); track r.codigo) {
+      <article class="rubro-item" [class.sobre]="r.estado === 'SOBRE_TOPE'" [class.cerca]="r.cercaDelTope" [class.resaltado]="resaltado() === r.codigo"
+        [attr.data-codigo]="r.codigo" [attr.data-estado]="r.estado">
+        <div class="rubro-nombre">
+          <i class="punto" [style.background]="r.color"></i>
+          <div>
+            <h3>{{ r.nombre }}</h3>
+            <code class="small">{{ r.codigo }}</code>
+            @if (r.inactivo) {
+              <span class="small text-warning-emphasis"> · inactivo en el catálogo</span>
+            }
+          </div>
+        </div>
+
+        <div class="rubro-uso">
+          <div class="small mb-1">
+            <strong>{{ r.porcentajePb / 100 | number: '1.0-2' }} %</strong> de la bolsa → tope
+            <strong [attr.title]="completo(r.tope)">{{ r.tope | copCorto }}</strong>
+          </div>
+          <div class="barra-uso" [attr.data-nivel]="r.nivel"><span [style.width]="usoBarra(r.uso)"></span></div>
+          <div class="small text-body-secondary mt-1">
+            Asignado <span [attr.title]="completo(r.asignado)">{{ r.asignado | copCorto }}</span>
+            @if (r.tope > 0) {
+              · {{ r.uso | percent: '1.0-0' }} del tope
+            }
+          </div>
+        </div>
+
+        <div class="rubro-disponible" [attr.title]="completo(r.cupo)">
+          @if (r.estado === 'SOBRE_TOPE') {
+            <small>Excede el tope en</small>
+            <strong class="text-danger">{{ r.exceso | copCorto }}</strong>
+          } @else {
+            <small>Disponible</small>
+            <strong [class.text-warning-emphasis]="r.cercaDelTope">{{ r.cupo | copCorto }}</strong>
+          }
+        </div>
+
+        <div class="rubro-estado">
+          @if (r.estado === 'SOBRE_TOPE') {
+            <span class="badge rounded-pill bg-danger"><i class="bi bi-lock-fill"></i> Sobre el tope</span>
+            <div class="small text-danger mt-1">Incrementos bloqueados</div>
+          } @else if (r.cercaDelTope) {
+            <span class="badge rounded-pill bg-warning-subtle text-warning-emphasis"><i class="bi bi-exclamation-circle"></i> Cerca del tope</span>
+          } @else {
+            <span class="badge rounded-pill bg-success-subtle text-success-emphasis"><i class="bi bi-check-circle"></i> Dentro del tope</span>
+          }
+        </div>
+
+        @if (acciones) {
+          <div class="rubro-acciones">
+            <button type="button" class="btn btn-sm btn-light" (click)="abrir({ tipo: 'modificar', codigo: r.codigo })" title="Cambiar porcentaje o valor asignado" [attr.aria-label]="'Modificar ' + r.nombre">
+              <i class="bi bi-pencil"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-light" (click)="abrir({ tipo: 'reasignar', origen: r.codigo })" title="Mover porcentaje a otro rubro" [attr.aria-label]="'Reasignar desde ' + r.nombre">
+              <i class="bi bi-arrow-left-right"></i>
+            </button>
+            <button type="button" class="btn btn-sm btn-light text-danger" (click)="abrir({ tipo: 'quitar', codigo: r.codigo })" title="Quitar de este registro" [attr.aria-label]="'Quitar ' + r.nombre">
+              <i class="bi bi-dash-circle"></i>
+            </button>
+          </div>
+        }
+      </article>
+    } @empty {
+      <div class="text-center text-body-secondary py-4">
+        Este registro aún no tiene rubros. Usa "Asociar rubro" para darle a un rubro un porcentaje de la bolsa.
       </div>
     }
-  </section>
-}
+  </div>
+</ng-template>
 
 <!-- Ventana de cambio -->
 @if (accion(); as a) {
@@ -281,10 +388,10 @@
         <div class="modal-header">
           <h2 class="modal-title h5">
             @switch (a.tipo) {
-              @case ('asociar') { Asociar rubro a {{ emergencia?.nombre }} }
+              @case ('asociar') { Asociar rubro }
               @case ('modificar') { Modificar {{ rubroAccion()?.nombre }} }
               @case ('reasignar') { Reasignar porcentaje }
-              @case ('quitar') { Quitar {{ rubroAccion()?.nombre }} de la emergencia }
+              @case ('quitar') { Quitar {{ rubroAccion()?.nombre }} de este registro }
               @case ('reiniciar') { Reiniciar datos de demostración }
             }
           </h2>
@@ -410,7 +517,7 @@
             <option [value]="r.codigo">{{ r.nombre }} · {{ r.codigo }}</option>
           }
         </select>
-        <div class="form-text">Solo aparecen rubros activos que aún no están en esta emergencia.</div>
+        <div class="form-text">Solo aparecen rubros activos que aún no están en este registro. Para crear uno nuevo ve al <a routerLink="/catalogo-rubros">Catálogo de rubros</a>.</div>
       </div>
     }
     <div class="col-12 col-md-4">

@@ -1,7 +1,6 @@
 import { Routes } from '@angular/router';
 import { invitadoGuard, perfilGuard, sesionGuard } from './auth/auth.guards';
 import { BitacoraPage } from './bitacora/bitacora.page';
-import { EmergenciasPage } from './emergencias/emergencias.page';
 import { ITEMS_MENU } from './layout/menu';
 import { Shell } from './layout/shell';
 import { ConfiguracionPage } from './pages/configuracion/configuracion';
@@ -9,6 +8,7 @@ import { EmpresasPage } from './pages/empresas/empresas';
 import { LoginPage } from './pages/login/login';
 import { PanelPage } from './pages/panel/panel';
 import { ProximamentePage } from './pages/proximamente/proximamente';
+import { CatalogoPage } from './rubros/catalogo.page';
 import { RubrosPage } from './rubros/rubros.page';
 
 const APP = 'Control Previo';
@@ -18,8 +18,8 @@ const PAGINAS = {
   panel: PanelPage,
   empresas: EmpresasPage,
   configuracion: ConfiguracionPage,
-  emergencias: EmergenciasPage,
   rubros: RubrosPage,
+  'catalogo-rubros': CatalogoPage,
   bitacora: BitacoraPage,
 } as const;
 

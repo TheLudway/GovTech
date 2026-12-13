@@ -1,4 +1,4 @@
-import { Component, computed, inject, output, signal } from '@angular/core';
+import { Component, computed, inject, input, output, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { ErrorDeValidacion } from '../comun';
@@ -49,14 +49,14 @@ type Accion = { tipo: 'nuevo' } | { tipo: 'editar'; codigo: string } | { tipo: '
                 <td class="small">
                   @if (r.usadoEn.length) {
                     {{ r.usadoEn.length }} {{ r.usadoEn.length === 1 ? 'emergencia' : 'emergencias' }}
-                    @if (r.enEsta) { <span class="text-body-secondary">(incluida esta)</span> }
+                    @if (mostrarAsociar() && r.enEsta) { <span class="text-body-secondary">(incluida esta)</span> }
                   } @else {
                     <span class="text-body-secondary">Ninguna</span>
                   }
                 </td>
                 @if (catalogo.puedeEditar()) {
                   <td class="text-end text-nowrap">
-                    @if (r.estado === 'ACTIVO' && !r.enEsta) {
+                    @if (mostrarAsociar() && r.estado === 'ACTIVO' && !r.enEsta) {
                       <button type="button" class="btn btn-sm btn-outline-primary" (click)="asociar.emit(r.codigo)" [attr.aria-label]="'Asociar ' + r.nombre">
                         <i class="bi bi-plus-circle"></i> Asociar
                       </button>
@@ -146,6 +146,8 @@ export class CatalogoCard {
   protected readonly catalogo = inject(CatalogoStore);
   private readonly rubros = inject(RubrosStore);
 
+  /** Muestra el botón para asociar el rubro a la emergencia seleccionada. */
+  readonly mostrarAsociar = input(false);
   /** Pide al padre abrir la asociación del rubro a la emergencia seleccionada. */
   readonly asociar = output<string>();
 

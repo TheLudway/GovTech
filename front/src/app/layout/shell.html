@@ -64,7 +64,7 @@
       </div>
 
       @if (emergencias.seleccionada(); as em) {
-        <a routerLink="/emergencias" class="chip-emergencia d-none d-md-inline-flex" [attr.title]="'Emergencia seleccionada: ' + em.nombre">
+        <a routerLink="/rubros" class="chip-emergencia d-none d-md-inline-flex" [attr.title]="'Registro seleccionado: ' + em.nombre">
           <i class="bi {{ TIPOS_EMERGENCIA[em.tipo].icono }}"></i> <span class="text-truncate" style="max-width: 16rem">{{ em.nombre }}</span>
         </a>
       }
