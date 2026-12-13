@@ -267,14 +267,17 @@
               <h2 class="h6 mb-0 me-auto"><i class="bi bi-clock-history"></i> Últimos cambios de este registro</h2>
               <a routerLink="/bitacora" class="small">Ver bitácora completa <i class="bi bi-arrow-right"></i></a>
             </div>
+            @if (errorHistorial(); as eh) {
+              <div class="alert alert-warning m-3 mb-0 small" role="alert">{{ eh }}</div>
+            }
             <ul class="list-group list-group-flush">
               @for (e of ultimosCambios(); track e.seq) {
                 <li class="list-group-item">
                   <div class="d-flex flex-wrap gap-2 justify-content-between">
-                    <span class="fw-semibold">{{ e.descripcion }}</span>
+                    <span class="fw-semibold">{{ e.resumen }}</span>
                     <small class="text-body-secondary">{{ e.fecha | date: 'medium' }}</small>
                   </div>
-                  <div class="small text-body-secondary">{{ e.usuario }} · Motivo: {{ e.motivo }}</div>
+                  <div class="small text-body-secondary">#{{ e.seq }} · {{ e.responsable }}@if (e.motivo) { · Motivo: {{ e.motivo }} }</div>
                 </li>
               } @empty {
                 <li class="list-group-item text-body-secondary">Sin cambios registrados.</li>
@@ -465,7 +468,7 @@
                 </div>
               }
               @case ('reiniciar') {
-                <p class="mb-0">Esto solo existe en el prototipo. En producción la bitácora no se puede borrar (ADR 0002).</p>
+                <p class="mb-0">Esto solo existe en el prototipo y borra los datos de este navegador. La Bitácora del servidor no se borra (ADR 0002): queda registrado el reinicio.</p>
               }
             }
 

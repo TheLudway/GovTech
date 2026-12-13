@@ -1,4 +1,5 @@
 import { Injectable, inject } from '@angular/core';
+import { NuevaEntrada } from './bitacora/bitacora';
 import { BitacoraService } from './bitacora/bitacora.service';
 import { leerJson } from './comun';
 import { EMERGENCIA_DEMO } from './emergencias/emergencias.domain';
@@ -28,9 +29,11 @@ export class DatosIniciales {
     return (this.promesa ??= this.ejecutar());
   }
 
-  /** Solo para "Reiniciar datos de demostración": vuelve al estado inicial sin migrar de nuevo. */
+  /**
+   * Solo para "Reiniciar datos de demostración": vuelve al estado inicial sin migrar de nuevo.
+   * La Bitácora del servidor no se borra (es de solo anexado): se registra el reinicio.
+   */
   async reiniciar(): Promise<void> {
-    this.bitacora.borrarTodo();
     this.emergencias.reemplazarTodo([]);
     this.catalogo.reemplazarTodo([]);
     this.rubros.reemplazarTodo({});
@@ -38,6 +41,26 @@ export class DatosIniciales {
     localStorage.setItem(MARCA_MIGRACION, JSON.stringify({ ejecutadaEn: new Date().toISOString(), origen: 'reinicio' }));
     this.promesa = undefined;
     await this.cargar();
+    await this.registrarSinBloquear({
+      usuario: 'Sistema',
+      perfil: 'sistema',
+      tipo: 'DATOS_DEMO_REINICIADOS',
+      descripcion: 'Reinició los datos de demostración de este navegador (emergencias, catálogo, configuración y prefacturas).',
+      motivo: 'Reinicio solicitado desde Rubros y topes.',
+      datos: {},
+    });
+  }
+
+  /**
+   * Los datos de demostración no dependen de que la API esté disponible para que la app arranque:
+   * si el evento no se puede registrar, se avisa en la consola y se sigue.
+   */
+  private async registrarSinBloquear(nueva: NuevaEntrada): Promise<void> {
+    try {
+      await this.bitacora.anexar(nueva);
+    } catch (e) {
+      console.warn('[datos-iniciales]', e instanceof Error ? e.message : e);
+    }
   }
 
   private async ejecutar(): Promise<void> {
@@ -56,8 +79,7 @@ export class DatosIniciales {
         const { config, rubrosCatalogo } = this.rubros.migrarDesdeV1(v1, demoId);
         const agregados = this.catalogo.agregarFaltantes(rubrosCatalogo);
         origen = 'v1';
-        await this.bitacora.anexar({
-          fecha: new Date().toISOString(),
+        await this.registrarSinBloquear({
           usuario: 'Sistema',
           perfil: 'sistema',
           tipo: 'MIGRACION_RUBROS_V1',
@@ -73,8 +95,7 @@ export class DatosIniciales {
       localStorage.setItem(MARCA_MIGRACION, JSON.stringify({ ejecutadaEn: new Date().toISOString(), origen }));
 
       if (origen === 'sin-datos' && (emergenciaSembrada || catalogoSembrado)) {
-        await this.bitacora.anexar({
-          fecha: new Date().toISOString(),
+        await this.registrarSinBloquear({
           usuario: 'Sistema',
           perfil: 'sistema',
           tipo: 'DATOS_DEMO_CARGADOS',

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Query
 
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
+from govtech_api.bitacora import BitacoraAuditable
+from govtech_api.bitacora_routes import create_bitacora_router
 from govtech_api.classifier import FECHA_SISMO, construir_listado_con_polars
 from govtech_api.croma_gateway import CromaGateway, CromaUpstreamError, HttpCromaGateway
 from govtech_api.control_previo import ControlPrevioService
@@ -35,7 +37,12 @@ CONSULTAS_SEMILLA_EMERGENCIA: tuple[str, ...] = (
 def create_app(
     croma_gateway: CromaGateway | None = None,
     today: date | None = None,
+    bitacora: BitacoraAuditable | None = None,
+    ahora: Callable[[], datetime] | None = None,
 ) -> FastAPI:
+    # Una sola Bitácora Auditable por aplicación: la comparten Control Previo y el resto de módulos.
+    bitacora_unica = bitacora if bitacora is not None else BitacoraAuditable()
+    reloj: Callable[[], datetime] = ahora or (lambda: datetime.now(UTC))
     gateway_holder: dict[str, CromaGateway] = {}
     if croma_gateway is not None:
         gateway_holder["instance"] = croma_gateway
@@ -324,11 +331,19 @@ def create_app(
             service_holder["instance"] = ControlPrevioService(
                 croma_gateway=resolve_gateway(),
                 today=get_today,
+                bitacora=bitacora_unica,
             )
         return service_holder["instance"]
 
     # Agregar router de control previo
     application.include_router(create_control_previo_router(resolve_control_previo_service))
+    # Bitácora unificada: lectura filtrable con integridad y anexado para el resto de módulos
+    application.include_router(
+        create_bitacora_router(
+            lambda: bitacora_unica,
+            lambda: reloj().isoformat(timespec="seconds"),
+        )
+    )
 
     return application
 

@@ -156,10 +156,12 @@ class ControlPrevioService:
         self,
         croma_gateway: CromaGateway,
         today: Callable[[], date] | None = None,
+        bitacora: BitacoraAuditable | None = None,
     ) -> None:
         self._croma_gateway = croma_gateway
         self._today = today or date.today
-        self._bitacora = BitacoraAuditable()
+        # La Bitácora es única para toda la plataforma: create_app() inyecta la compartida.
+        self._bitacora = bitacora if bitacora is not None else BitacoraAuditable()
         self._validaciones: dict[str, ValidacionProveedorDTO] = {}
         self._documentos_consulta: dict[str, str] = {}
         self._politicas_tope: list[PoliticaTopeIndividualDTO] = []

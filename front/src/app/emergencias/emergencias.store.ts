@@ -90,7 +90,6 @@ export class EmergenciasStore {
       registradaPor: firma.usuario,
     };
     await this.bitacora.anexar({
-      fecha: nueva.registradaEn,
       ...firma,
       tipo: 'EMERGENCIA_VINCULADA_API',
       descripcion: `Vinculó el registro ${item.id} de la API como emergencia "${nueva.nombre}".`,

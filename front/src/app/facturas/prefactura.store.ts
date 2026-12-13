@@ -75,7 +75,6 @@ export class PrefacturaStore {
 
     // Primero la bitácora: si no se puede registrar, la prefactura no se guarda.
     await this.bitacora.anexar({
-      fecha: ahora,
       ...firma,
       tipo: 'PREFACTURA_CARGADA',
       descripcion:

@@ -1,7 +1,9 @@
+import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
+import { throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { Perfil } from '../auth/perfiles';
-import { BitacoraService } from '../bitacora/bitacora.service';
+import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
 import { DatosIniciales, MARCA_MIGRACION } from '../datos-iniciales';
 import { EMERGENCIA_DEMO } from '../emergencias/emergencias.domain';
 import { procesoInundacion } from '../emergencias/proceso.fixture';
@@ -25,15 +27,16 @@ function preparar(perfil: Perfil = 'coordinador', antesDeIniciar?: () => void) {
   localStorage.clear();
   sessionStorage.clear();
   antesDeIniciar?.();
+  const bitacora = new BitacoraFalsa();
   TestBed.resetTestingModule();
-  TestBed.configureTestingModule({});
+  TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([bitacoraEnMemoria(bitacora)]))] });
   TestBed.inject(AuthService).iniciarSesion({ nombre: 'Ana Gómez', correo: 'ana@ungrd.gov.co', organizacion: 'UNGRD', perfil });
   return {
     datos: TestBed.inject(DatosIniciales),
     store: TestBed.inject(RubrosStore),
     emergencias: TestBed.inject(EmergenciasStore),
     catalogo: TestBed.inject(CatalogoStore),
-    bitacora: TestBed.inject(BitacoraService),
+    bitacora,
   };
 }
 
@@ -47,7 +50,7 @@ describe('Datos iniciales y migración desde govtech_rubros_v1', () => {
     expect(emergencias.emergencias().map((e) => e.id)).toEqual([EMERGENCIA_DEMO.id]);
     expect(catalogo.rubros()).toHaveLength(6);
     expect(store.resumen()).toMatchObject({ bolsaTotal: 500_000_000_000, presentado: 30_000_000_000 });
-    expect(bitacora.entradas().map((e) => e.tipo)).toEqual(['DATOS_DEMO_CARGADOS']);
+    expect(bitacora.tipos()).toEqual(['DATOS_DEMO_CARGADOS']);
     expect(JSON.parse(localStorage.getItem(MARCA_MIGRACION)!).origen).toBe('sin-datos');
   });
 
@@ -64,16 +67,16 @@ describe('Datos iniciales y migración desde govtech_rubros_v1', () => {
     ]);
     expect(catalogo.rubros().find((r) => r.codigo === 'RUB-EDU')?.nombre).toBe('Educación en emergencia');
     expect(JSON.parse(localStorage.getItem(STORAGE_RUBROS_V1)!)).toEqual(V1);
-    expect(bitacora.entradas().filter((e) => e.tipo === 'MIGRACION_RUBROS_V1')).toHaveLength(1);
+    expect(bitacora.tipos().filter((t) => t === 'MIGRACION_RUBROS_V1')).toHaveLength(1);
 
     // Segunda carga en una sesión nueva: no vuelve a migrar ni duplica nada.
     const guardado = localStorage.getItem(STORAGE_PRESUPUESTO);
     TestBed.resetTestingModule();
-    TestBed.configureTestingModule({});
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([bitacoraEnMemoria(bitacora)]))] });
     const otra = TestBed.inject(DatosIniciales);
     await otra.cargar();
     expect(localStorage.getItem(STORAGE_PRESUPUESTO)).toBe(guardado);
-    expect(TestBed.inject(BitacoraService).entradas().filter((e) => e.tipo === 'MIGRACION_RUBROS_V1')).toHaveLength(1);
+    expect(bitacora.tipos().filter((t) => t === 'MIGRACION_RUBROS_V1')).toHaveLength(1);
   });
 
   it('nunca sobrescribe una configuración existente aunque falte la marca', async () => {
@@ -105,9 +108,9 @@ describe('Configuración presupuestal por emergencia', () => {
     const agua = store.rubros().find((r) => r.codigo === 'RUB-AGUA')!;
     expect(agua).toMatchObject({ tope: 112_500_000_000, asignado: 118_000_000_000, cupo: 0, estado: 'SOBRE_TOPE' });
 
-    const entrada = bitacora.entradas().filter((e) => e.tipo === 'COMPROMISO_ANULADO')[0];
+    const entrada = bitacora.entradas.filter((e) => e.tipo_evento === 'COMPROMISO_ANULADO')[0];
+    expect(entrada.emergencia_id).toBe(EMERGENCIA_DEMO.id);
     expect(entrada.datos).toMatchObject({ emergenciaId: EMERGENCIA_DEMO.id, bolsaAntes: 530_000_000_000, bolsaDespues: 480_000_000_000 });
-    expect((await bitacora.verificar()).integra).toBe(true);
   });
 
   it('en SOBRE_TOPE no deja aumentar lo asignado, pero sí reducirlo con motivo', async () => {
@@ -120,7 +123,7 @@ describe('Configuración presupuestal por emergencia', () => {
     await store.modificar('RUB-AGUA', { porcentajePb: 2500, asignado: 110_000_000_000 }, MOTIVO);
 
     expect(store.rubros().find((r) => r.codigo === 'RUB-AGUA')!.estado).toBe('DENTRO_DEL_TOPE');
-    expect(bitacora.entradas().at(-1)!.datos).toMatchObject({
+    expect(bitacora.ultima()!.datos).toMatchObject({
       codigo: 'RUB-AGUA',
       antes: { porcentajePb: 2500, asignado: 118_000_000_000, tope: 112_500_000_000 },
       despues: { porcentajePb: 2500, asignado: 110_000_000_000, tope: 112_500_000_000 },
@@ -138,14 +141,14 @@ describe('Configuración presupuestal por emergencia', () => {
 
     expect(store.resumen()).toMatchObject({ distribuidoPb: 11_000, superaCien: true });
     expect(store.config()!.excepcion).toMatchObject({ justificacion: JUSTIFICACION, confirmadaPor: 'Ana Gómez <ana@ungrd.gov.co>', sumaPb: 11_000 });
-    const tipos = bitacora.entradas().map((e) => e.tipo);
+    const tipos = bitacora.tipos();
     expect(tipos.slice(-2)).toEqual(['RUBRO_ASOCIADO', 'EXCEPCION_100_REGISTRADA']);
 
     // Al volver a ≤ 100 % la excepción deja de aplicar, y queda registrado. La entrada original permanece.
     await store.modificar('RUB-GEN', { porcentajePb: 1000, asignado: 0 }, MOTIVO);
     expect(store.config()!.excepcion).toBeNull();
-    expect(bitacora.entradas().at(-1)!.tipo).toBe('EXCEPCION_100_CERRADA');
-    expect(bitacora.entradas().some((e) => e.tipo === 'EXCEPCION_100_REGISTRADA')).toBe(true);
+    expect(bitacora.ultima()!.tipo_evento).toBe('EXCEPCION_100_CERRADA');
+    expect(bitacora.tipos()).toContain('EXCEPCION_100_REGISTRADA');
   });
 
   it('cada emergencia tiene su propia configuración', async () => {
@@ -164,6 +167,21 @@ describe('Configuración presupuestal por emergencia', () => {
     emergencias.seleccionar(EMERGENCIA_DEMO.id);
     expect(store.resumen()!.bolsaTotal).toBe(500_000_000_000);
     expect(store.usoEnEmergencias('RUB-AGUA')).toHaveLength(2);
+  });
+
+  it('si la Bitácora no registra el evento, el cambio no se aplica', async () => {
+    localStorage.clear();
+    sessionStorage.clear();
+    TestBed.resetTestingModule();
+    const caida: HttpInterceptorFn = (req, next) =>
+      req.url.startsWith('/api/bitacora') ? throwError(() => new HttpErrorResponse({ status: 503, statusText: 'Service Unavailable' })) : next(req);
+    TestBed.configureTestingModule({ providers: [provideHttpClient(withInterceptors([caida]))] });
+    TestBed.inject(AuthService).iniciarSesion({ nombre: 'Ana Gómez', correo: 'ana@ungrd.gov.co', organizacion: 'UNGRD', perfil: 'coordinador' });
+    const store = TestBed.inject(RubrosStore);
+    await TestBed.inject(DatosIniciales).cargar(); // los datos de demostración cargan aunque la Bitácora no responda
+
+    await expect(store.modificar('RUB-PREV', { porcentajePb: 1100, asignado: 0 }, MOTIVO)).rejects.toThrow('No se pudo registrar en la Bitácora');
+    expect(store.rubros().find((r) => r.codigo === 'RUB-PREV')!.porcentajePb).toBe(1000);
   });
 
   it('solo el Coordinador cambia rubros y topes', async () => {
@@ -189,7 +207,13 @@ describe('EmergenciasStore: vinculación con la API', () => {
       registradaPor: 'Ana Gómez <ana@ungrd.gov.co>',
     });
     expect(JSON.parse(localStorage.getItem(STORAGE_EMERGENCIAS)!).some((x: { id: string }) => x.id === e.id)).toBe(true);
-    expect(bitacora.entradas().at(-1)).toMatchObject({ tipo: 'EMERGENCIA_VINCULADA_API', motivo: VINCULO.justificacion, datos: { emergenciaId: e.id } });
+    expect(bitacora.ultima()).toMatchObject({
+      tipo_evento: 'EMERGENCIA_VINCULADA_API',
+      motivo: VINCULO.justificacion,
+      emergencia_id: e.id,
+      responsable: 'Ana Gómez <ana@ungrd.gov.co> · Coordinador',
+      datos: { emergenciaId: e.id },
+    });
 
     // Queda seleccionada: su configuración de rubros se guarda con el id del registro de la API.
     await store.registrarCompromiso({ aportante: 'Municipio de Dosquebradas (demo)', monto: 1_000_000 }, 'Compromiso municipal');

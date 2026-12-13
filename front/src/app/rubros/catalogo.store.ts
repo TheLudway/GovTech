@@ -84,7 +84,6 @@ export class CatalogoStore {
       creadoEn: new Date().toISOString(),
     };
     await this.bitacora.anexar({
-      fecha: rubro.creadoEn,
       ...firma,
       tipo: 'CATALOGO_RUBRO_CREADO',
       descripcion: `Agregó ${rubro.codigo} "${rubro.nombre}" al catálogo de rubros.`,
@@ -101,7 +100,6 @@ export class CatalogoStore {
     const antes = this._rubros().find((r) => r.codigo === d.codigo)!;
     const despues = { ...antes, nombre: d.nombre.trim(), descripcion: d.descripcion.trim() };
     await this.bitacora.anexar({
-      fecha: new Date().toISOString(),
       ...this.auth.firma(),
       tipo: 'CATALOGO_RUBRO_EDITADO',
       descripcion: `Editó ${d.codigo} en el catálogo de rubros.`,
@@ -116,7 +114,6 @@ export class CatalogoStore {
     const ev = this.evaluarEstado(codigo, estado, usadoEn, motivo);
     if (ev.errores.length) throw new ErrorDeValidacion(ev.errores);
     await this.bitacora.anexar({
-      fecha: new Date().toISOString(),
       ...this.auth.firma(),
       tipo: 'CATALOGO_RUBRO_ESTADO',
       descripcion: `${estado === 'ACTIVO' ? 'Activó' : 'Inactivó'} ${codigo} en el catálogo de rubros.`,

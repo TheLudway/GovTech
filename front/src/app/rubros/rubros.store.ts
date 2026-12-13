@@ -128,10 +128,6 @@ export class RubrosStore {
   });
   /** Solo el Coordinador define rubros y reasigna porcentajes (GLOSSARY.md). */
   readonly puedeEditar = computed(() => this.auth.usuario()?.perfil === 'coordinador');
-  readonly entradasEmergencia = computed(() => {
-    const id = this.emergencia()?.id;
-    return this.bitacora.entradas().filter((e) => (e.datos as { emergenciaId?: string })?.emergenciaId === id);
-  });
 
   tieneConfig(emergenciaId: string): boolean {
     return emergenciaId in this._configs();
@@ -347,7 +343,6 @@ export class RubrosStore {
 
     // Primero la bitácora: si no se puede registrar, el cambio no se aplica.
     await this.bitacora.anexar({
-      fecha: ahora,
       ...firma,
       tipo: evento.tipo,
       descripcion: evento.descripcion,
@@ -360,7 +355,6 @@ export class RubrosStore {
     if (usaExcepcion) {
       excepcion = { justificacion: exc!.justificacion.trim(), confirmadaPor: firma.usuario, confirmadaEn: ahora, sumaPb: sumaDespues };
       await this.bitacora.anexar({
-        fecha: ahora,
         ...firma,
         tipo: 'EXCEPCION_100_REGISTRADA',
         descripcion: `Autorizó superar el 100 %: la suma de porcentajes pasa de ${pct(sumaAntes)} a ${pct(sumaDespues)}.`,
@@ -370,7 +364,6 @@ export class RubrosStore {
     } else if (anterior.excepcion && sumaDespues <= MAX_PB) {
       excepcion = null;
       await this.bitacora.anexar({
-        fecha: ahora,
         ...firma,
         tipo: 'EXCEPCION_100_CERRADA',
         descripcion: `La suma de porcentajes volvió a ${pct(sumaDespues)}; la excepción al 100 % deja de aplicar.`,
