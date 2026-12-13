@@ -37,14 +37,6 @@ export const MENU: SeccionMenu[] = [
     titulo: 'Control previo',
     items: [
       {
-        ruta: 'emergencias',
-        titulo: 'Emergencias',
-        icono: 'bi-exclamation-octagon',
-        perfiles: ['coordinador', 'actor', 'auditor'],
-        descripcion: 'Consulta las emergencias de trabajo vinculadas a la API de procesos.',
-        estado: 'disponible',
-      },
-      {
         ruta: 'procesos',
         titulo: 'Procesos de emergencia',
         icono: 'bi-clipboard2-pulse',
@@ -87,7 +79,7 @@ export const MENU: SeccionMenu[] = [
         titulo: 'Rubros y topes',
         icono: 'bi-pie-chart',
         perfiles: ['coordinador', 'auditor'],
-        descripcion: 'Busca la emergencia en la API, vincúlala y configura su bolsa, porcentajes y topes.',
+        descripcion: 'Elige un registro de la API y reparte su bolsa en rubros con topes.',
         estado: 'disponible',
         pieza: 2,
         validaciones: [
@@ -96,6 +88,14 @@ export const MENU: SeccionMenu[] = [
           'Un rubro en Sobre Tope bloquea nuevas asignaciones',
           'Cada cambio de porcentaje queda en la bitácora',
         ],
+      },
+      {
+        ruta: 'catalogo-rubros',
+        titulo: 'Catálogo de rubros',
+        icono: 'bi-collection',
+        perfiles: ['coordinador', 'auditor'],
+        descripcion: 'Rubros que existen, sin dinero. Cada emergencia asocia los que necesita.',
+        estado: 'disponible',
       },
     ],
   },
