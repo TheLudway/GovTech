@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 import sqlite3
 from collections.abc import Callable
 from datetime import date
@@ -14,6 +15,7 @@ from govtech_api.rubros_schemas import (
     ResumenRubrosDTO,
     RubroDTO,
     RubroRegistroDTO,
+    SugerenciaReasignacionDTO,
 )
 
 RESERVA = "RESERVA"
@@ -163,6 +165,50 @@ class RubroService:
             reserva_pb=reserva_pb,
             reserva_cop=tope(bolsa, reserva_pb) if reserva_pb > 0 else 0,
         )
+
+    def ajustar_asignado(self, emergencia_id: str, codigo: str, delta_cop: int) -> RubroDTO:
+        """Suma `delta_cop` (puede ser negativo) al Total Asignado de un Rubro (Asignación, #27)."""
+        registro = self._repo.obtener(emergencia_id, codigo.strip().upper())
+        if registro is None:
+            raise KeyError(f"Rubro '{codigo}' no encontrado en la Emergencia '{emergencia_id}'.")
+        nuevo_asignado = registro.asignado + delta_cop
+        if nuevo_asignado < 0:
+            raise ValueError(
+                f"El Total Asignado de '{codigo}' no puede quedar negativo "
+                f"({registro.asignado} COP − {-delta_cop} COP)."
+            )
+        self._repo.guardar(registro.model_copy(update={"asignado": nuevo_asignado}))
+        return self.obtener_rubro(emergencia_id, codigo)
+
+    def sugerir_reasignacion(
+        self, emergencia_id: str, codigo_destino: str, faltante_cop: int
+    ) -> list[SugerenciaReasignacionDTO]:
+        """Candidatos (otros Rubros con Cupo Disponible, o la reserva sin distribuir) para cubrir
+        `faltante_cop` reasignando puntos porcentuales, sin frenar la compra urgente que los pidió."""
+        bolsa = self._obtener_bolsa_total(emergencia_id)
+        if bolsa <= 0:
+            return []
+        sugerencias = [
+            SugerenciaReasignacionDTO(
+                origen=r.codigo,
+                puntos_pb_sugeridos=math.ceil(min(r.cupo_disponible_cop, faltante_cop) * MAX_PB / bolsa),
+                cupo_disponible_cop=r.cupo_disponible_cop,
+            )
+            for r in self.listar_rubros(emergencia_id)
+            if r.codigo != codigo_destino.strip().upper() and r.cupo_disponible_cop > 0
+        ]
+        resumen = self.obtener_resumen(emergencia_id)
+        if resumen.reserva_pb > 0:
+            sugerencias.append(
+                SugerenciaReasignacionDTO(
+                    origen=RESERVA,
+                    puntos_pb_sugeridos=min(
+                        resumen.reserva_pb, math.ceil(faltante_cop * MAX_PB / bolsa)
+                    ),
+                    cupo_disponible_cop=resumen.reserva_cop,
+                )
+            )
+        return sorted(sugerencias, key=lambda s: -s.cupo_disponible_cop)[:3]
 
     def reasignar(self, emergencia_id: str, req: ReasignarRubroRequest) -> list[RubroDTO]:
         origen = req.origen.strip().upper()

@@ -40,6 +40,9 @@ class ActorRepository:
             "CREATE TABLE IF NOT EXISTS compromisos ("
             "compromiso_id TEXT PRIMARY KEY, actor_id TEXT NOT NULL, datos TEXT NOT NULL)"
         )
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS reservas (actor_id TEXT PRIMARY KEY, monto_cop INTEGER NOT NULL)"
+        )
         self._conn.commit()
 
     @classmethod
@@ -49,7 +52,7 @@ class ActorRepository:
             Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         return cls(sqlite3.connect(db_path, check_same_thread=False))
 
-    def _guardar(self, tabla: str, columnas: tuple[str, ...], valores: tuple[str, ...]) -> None:
+    def _guardar(self, tabla: str, columnas: tuple[str, ...], valores: tuple[str | int, ...]) -> None:
         marcadores = ", ".join("?" for _ in valores)
         self._conn.execute(
             f"INSERT OR REPLACE INTO {tabla} ({', '.join(columnas)}) VALUES ({marcadores})",
@@ -94,6 +97,18 @@ class ActorRepository:
         rows = self._conn.execute("SELECT datos FROM compromisos").fetchall()
         todos = (CompromisoPresupuestalDTO.model_validate_json(row[0]) for row in rows)
         return [c for c in todos if c.emergencia_id == emergencia_id]
+
+    def obtener_reserva(self, actor_id: str) -> int:
+        row = self._conn.execute(
+            "SELECT monto_cop FROM reservas WHERE actor_id = ?", (actor_id,)
+        ).fetchone()
+        return int(row[0]) if row else 0
+
+    def ajustar_reserva(self, actor_id: str, delta_cop: int) -> int:
+        """Suma `delta_cop` (puede ser negativo) a la reserva activa del Actor; nunca baja de 0."""
+        nuevo = max(0, self.obtener_reserva(actor_id) + delta_cop)
+        self._guardar("reservas", ("actor_id", "monto_cop"), (actor_id, nuevo))
+        return nuevo
 
 
 class ActorService:
@@ -345,14 +360,37 @@ class ActorService:
             for c in self._repo.listar_compromisos_actor(actor_id)
             if c.estado == "VERIFICADO"
         )
-        # Sin Asignaciones todavía, el Saldo Disponible equivale a los compromisos verificados
-        # (ADR-0003): las reservas activas se restarán cuando exista Asignación (#27).
+        # Saldo Disponible = compromisos verificados − reservas activas (ADR-0003). Las reservas
+        # las mueve una Asignación (#27) al aprobarse o cancelarse; aquí solo se lee lo persistido.
+        reservas = self._repo.obtener_reserva(actor_id)
         return SaldoActorDTO(
             actor_id=actor_id,
             compromisos_verificados_cop=verificados,
-            reservas_activas_cop=0,
-            saldo_disponible_cop=verificados,
+            reservas_activas_cop=reservas,
+            saldo_disponible_cop=verificados - reservas,
         )
+
+    def reservar_saldo(self, actor_id: str, monto: int) -> SaldoActorDTO:
+        """Reserva `monto` del Saldo Disponible del Actor para una Asignación (#27)."""
+        if monto <= 0:
+            raise ValueError("El monto a reservar debe ser mayor que 0.")
+        saldo = self.obtener_saldo_disponible(actor_id)
+        if monto > saldo.saldo_disponible_cop:
+            raise ValueError(
+                f"El Actor '{actor_id}' no tiene Saldo Disponible suficiente: disponible "
+                f"{saldo.saldo_disponible_cop} COP, solicitado {monto} COP."
+            )
+        self._repo.ajustar_reserva(actor_id, monto)
+        return self.obtener_saldo_disponible(actor_id)
+
+    def liberar_saldo(self, actor_id: str, monto: int) -> SaldoActorDTO:
+        """Libera `monto` de la reserva activa del Actor (cancelación de Asignación, ADR-0003)."""
+        if monto <= 0:
+            raise ValueError("El monto a liberar debe ser mayor que 0.")
+        if self._repo.obtener_actor(actor_id) is None:
+            raise KeyError(f"Actor '{actor_id}' no encontrado.")
+        self._repo.ajustar_reserva(actor_id, -monto)
+        return self.obtener_saldo_disponible(actor_id)
 
     def obtener_bolsa_total(self, emergencia_id: str) -> BolsaTotalDTO:
         total = sum(

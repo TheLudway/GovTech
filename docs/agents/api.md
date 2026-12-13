@@ -35,8 +35,25 @@ first real one. Mixing these up breaks tests or silently loses data on restart:
   *live* Bolsa Total, fetched through an injected `obtener_bolsa_total: Callable[[str],
   int]` that `create_app()` wires to `ActorService.obtener_bolsa_total(...)`. This is
   the first cross-module live read between two SQLite-backed services; if a future
-  module needs the same kind of dependency, inject a narrow callable like this one
-  rather than reaching into the other service's repository directly.
+  module needs exactly one value from another service, inject a narrow callable like
+  this one rather than reaching into the other service's repository directly.
+- **Asignación con cupo** (`asignaciones.py`, `AsignacionService`, #27): an
+  **orchestrator**, not a one-value read. It calls several methods on each of three
+  collaborators (`ActorService.obtener_saldo_disponible`/`reservar_saldo`/
+  `liberar_saldo`, `RubroService.obtener_rubro`/`ajustar_asignado`/
+  `sugerir_reasignacion`, `ControlPrevioService.obtener_validacion`/
+  `registrar_asignacion_acumulada_emergencia`), so the narrow-callable shape above
+  doesn't fit: `create_app()` injects the three `resolve_X_service` callables directly
+  (`Callable[[], XService]`) and `AsignacionService` calls whatever it needs on the
+  resolved instance. Follow this "orchestrator" shape when a module genuinely needs
+  multiple operations across several collaborators; reach for the single narrow
+  callable only when it needs exactly one value, like Rubros does.
+- A `ValueError` that needs to carry structured data into its HTTP response (not just
+  a message) defines `to_detail() -> dict[str, object]` — `api_errors.ejecutar_servicio()`
+  detects it via `isinstance(exc, _ErrorConDetalle)` and uses it instead of `str(exc)`.
+  `asignaciones.py`'s `CupoInsuficienteError` (carries `sugerencias_reasignacion`) is
+  the first example; follow it instead of hand-rolling a second `try/except` in a
+  route, which would duplicate `ejecutar_servicio()`'s KeyError/ValueError mapping.
 
 ## CROMA only ever gives you one page — and it truncates silently
 
