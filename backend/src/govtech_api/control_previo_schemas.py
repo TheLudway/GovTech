@@ -48,6 +48,24 @@ ModalidadContratacion = Literal[
     "OTRA",
 ]
 
+VigenciaEstadoConsulta = Literal["VIGENTE", "VENCIDA", "DESCONOCIDA"]
+
+ResultadoConsultaLegal = Literal[
+    "CONFIRMADO",
+    "NO_ENCONTRADO",
+    "IDENTIDAD_AMBIGUA",
+    "FALLA_FUENTE",
+]
+
+TipoHallazgoLegal = Literal[
+    "INHABILIDAD_LEGAL",
+    "INVESTIGACION_PRELIMINAR",
+    "HALLAZGO_AUDITORIA",
+    "IMPUTACION_FISCAL",
+    "ACUSACION_PENAL",
+    "NOTICIA_ADVERSA",
+]
+
 
 class ContextoOperacionDTO(BaseModel):
     """Contexto operativo de un gasto de la Emergencia para determinar el Régimen Contractual Aplicable."""
@@ -97,6 +115,43 @@ class ResolucionHumanaRegistroDTO(BaseModel):
     fecha: str
 
 
+class RegistroConsultaLegalDTO(BaseModel):
+    """Registro auditable y minimizado de una consulta de identidad o requisito legal."""
+
+    fuente: str
+    identificador_consultado: str
+    metodo: str
+    fecha_consulta: str
+    vigencia_estado: VigenciaEstadoConsulta
+    resultado: ResultadoConsultaLegal
+    referencia_evidencia: str
+
+
+class InhabilidadLegalInputDTO(BaseModel):
+    """Señal o hallazgo legal aportado para evaluación de Bloqueo Duro vs. Revisión Humana."""
+
+    fuente_oficial_vigente: bool
+    identidad_inequivoca: bool
+    aplicable_al_regimen: bool
+    en_firme: bool
+    requiere_firmeza: bool
+    tipo_hallazgo: TipoHallazgoLegal
+    referencia_evidencia: str
+
+
+class VerificarLegalRequest(BaseModel):
+    """Solicitud para verificar identidad, RUES/RUP, falsedad e inhabilidades legales."""
+
+    tiene_rup: bool | None = None
+    identidad_ambigua: bool = False
+    respuesta_rues_vencida: bool = False
+    falsedad_documental_confirmada: bool = False
+    evidencia_falsedad_ref: str | None = None
+    hallazgos_legales: list[InhabilidadLegalInputDTO] = Field(default_factory=list)
+    consultar_rues: bool = True
+    responsable: str = "Sistema / Control Previo"
+
+
 class ValidacionProveedorDTO(BaseModel):
     """Estado de Validación de Proveedor para una operación concreta (nunca autoriza el giro ni la Asignación)."""
 
@@ -114,4 +169,9 @@ class ValidacionProveedorDTO(BaseModel):
     motivos_pendientes: list[str] = Field(default_factory=list)
     alertas_no_bloqueantes: list[str] = Field(default_factory=list)
     historial_resoluciones: list[ResolucionHumanaRegistroDTO] = Field(default_factory=list)
+    consultas_legales: list[RegistroConsultaLegalDTO] = Field(default_factory=list)
+    verificacion_legal_completada: bool = False
+    verificacion_legal_limpia: bool = False
+    bloqueo_duro_legal: bool = False
+    antiguedad_rues_fecha: str | None = None
     bitacora_seqs: list[int] = Field(default_factory=list)

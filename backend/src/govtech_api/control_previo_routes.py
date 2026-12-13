@@ -11,6 +11,7 @@ from govtech_api.control_previo_schemas import (
     CrearValidacionRequest,
     ResolverRegimenRequest,
     ValidacionProveedorDTO,
+    VerificarLegalRequest,
 )
 
 
@@ -44,6 +45,23 @@ def create_control_previo_router(
         service = resolve_service()
         try:
             return service.resolver_regimen_humano(validacion_id, req)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    @router.post(
+        "/validaciones/{validacion_id}/verificar-legal",
+        response_model=ValidacionProveedorDTO,
+        summary="Verificar identidad (RUES), RUP, falsedad documental e inhabilidades legales",
+    )
+    async def verificar_legal(
+        validacion_id: Annotated[str, Path(description="Identificador de la validación")],
+        req: VerificarLegalRequest,
+    ) -> ValidacionProveedorDTO:
+        service = resolve_service()
+        try:
+            return await service.verificar_identidad_y_requisitos_legales(validacion_id, req)
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         except ValueError as exc:
