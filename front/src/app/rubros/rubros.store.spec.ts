@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withIntercepto
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { throwError } from 'rxjs';
+import { esperarEfectos } from '../actores/actores.testing';
 import { AuthService } from '../auth/auth.service';
 import { Perfil } from '../auth/perfiles';
 import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
@@ -237,11 +238,6 @@ describe('EmergenciasStore: vinculación con la API', () => {
 });
 
 describe('Bolsa Total real de Actores (#24, #26): ya no se simula en el store', () => {
-  /** Deja correr el `effect()` de RubrosStore (y el `.then()` de su fetch) tras un cambio de señal. */
-  function esperarEfectos(): Promise<void> {
-    return new Promise((resolve) => setTimeout(resolve, 0));
-  }
-
   function prepararConHttpTesting() {
     localStorage.clear();
     sessionStorage.clear();

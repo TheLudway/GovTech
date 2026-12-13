@@ -230,7 +230,12 @@ def _servicios_directos() -> tuple[
 ]:
     """Construye el stack completo directo en Python (sin HTTP), con una Bolsa Total controlable,
     para forzar un Rubro SOBRE_TOPE — algo que una reasignación directa del Coordinador nunca puede
-    causar por sí misma (ADR-0001), solo una reducción real de la Bolsa Total."""
+    causar por sí misma (ADR-0001), solo una reducción real de la Bolsa Total.
+
+    Mismo motivo que test_rubros_calculo.py para evitar HTTP, pero a mayor escala: ahí solo hace
+    falta RubroRepository + RubroService; Cuadre depende en cadena de Actor, Rubro, Control Previo,
+    Asignación y Factura, así que hay que tenerlos los seis. Si create_app() cambia cómo los conecta,
+    este helper hay que actualizarlo a mano — no hay otro test en el repo que replique tanto cableado."""
     bolsa_actual = {"valor": 500_000_000_000}
 
     actores = ActorService(repo=ActorRepository.conectar(":memory:"), today=lambda: HOY)

@@ -1,6 +1,7 @@
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { esperarEfectos } from '../actores/actores.testing';
 import { AuthService } from '../auth/auth.service';
 import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
 import { DatosIniciales } from '../datos-iniciales';
@@ -50,9 +51,7 @@ async function prepararConUnRubro() {
   TestBed.inject(AuthService).iniciarSesion({ nombre: 'Ana Gómez', correo: 'ana@ungrd.gov.co', organizacion: 'UNGRD', perfil: 'coordinador' });
   const datos = TestBed.inject(DatosIniciales);
   await datos.cargar();
-  // Deja correr el effect() de RubrosStore que consulta sola la Bolsa Total al seleccionar la
-  // emergencia de demo, antes de intentar responderlo.
-  await new Promise((r) => setTimeout(r, 0));
+  await esperarEfectos();
 
   const http = TestBed.inject(HttpTestingController);
   http.match((r) => r.url === '/api/actores/bolsa-total').forEach((req) => req.flush({ emergencia_id: EMERGENCIA_DEMO.id, bolsa_total_cop: 0 }));
@@ -126,7 +125,7 @@ describe('CuadreStore', () => {
       fecha: '2026-12-13',
     });
     // Deja correr el .then() que, tras la excepción, dispara el nuevo actualizar().
-    await new Promise((r) => setTimeout(r, 0));
+    await esperarEfectos();
 
     for (const req of http.match((r) => r.url.startsWith('/api/cuadre/rubros/'))) {
       req.flush(resumen({ rubro_codigo: req.request.url.split('/').at(-1)! }));

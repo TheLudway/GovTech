@@ -48,6 +48,18 @@ first real one. Mixing these up breaks tests or silently loses data on restart:
   resolved instance. Follow this "orchestrator" shape when a module genuinely needs
   multiple operations across several collaborators; reach for the single narrow
   callable only when it needs exactly one value, like Rubros does.
+- **Cuadre Permanente** (`cuadre.py`, `CuadreService`, #29): a **read-only
+  orchestrator** — the same `resolve_X_service` injection as Asignación (here across
+  Asignación, Rubro and Factura), but it only ever reads from its collaborators, never
+  mutates them, and never persists its own result (the Cuadre itself is recomputed
+  fresh on every call, like Rubro's Tope/Cupo). Only the exception to an Alerta
+  Preventiva is persisted (`ExcepcionCuadreRepository`). Follow this shape for a
+  future module that aggregates several already-live services into one read, without
+  writing back to any of them. Known tradeoff, accepted for this prototype's scale:
+  `evaluar_cuadre_rubro` evaluates every Asignación of a Rubro in a loop, so each one
+  re-scans its own collaborators and appends its own Bitácora entry — an O(n) fan-out
+  per dashboard read, not a single batched query. Revisit if a Rubro's Asignación
+  count ever makes that loop slow.
 - A `ValueError` that needs to carry structured data into its HTTP response (not just
   a message) defines `to_detail() -> dict[str, object]` — `api_errors.ejecutar_servicio()`
   detects it via `isinstance(exc, _ErrorConDetalle)` and uses it instead of `str(exc)`.
