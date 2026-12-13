@@ -1,11 +1,11 @@
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { Perfil } from '../auth/perfiles';
-import { BitacoraService } from '../bitacora/bitacora.service';
+import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
 import { DatosIniciales } from '../datos-iniciales';
 import { FACTURA_URL, FacturaApiService, mensajeErrorFactura } from './factura-api.service';
 import { respuestaEjemplo, pdfDePrueba } from './factura.fixture';
@@ -176,10 +176,15 @@ describe('FacturaApiService', () => {
   });
 });
 
+let bitacora: BitacoraFalsa;
+
 async function preparar(perfil: Perfil, correo = 'pablo@proveedor.co') {
   localStorage.clear();
   sessionStorage.clear();
-  TestBed.configureTestingModule({ providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()] });
+  bitacora = new BitacoraFalsa();
+  TestBed.configureTestingModule({
+    providers: [provideRouter([]), provideHttpClient(withInterceptors([bitacoraEnMemoria(bitacora)])), provideHttpClientTesting()],
+  });
   TestBed.inject(AuthService).iniciarSesion({ nombre: 'Pablo Ruiz', correo, organizacion: 'Proveedor SAS', perfil });
   await TestBed.inject(DatosIniciales).cargar();
 }
@@ -195,9 +200,11 @@ describe('PrefacturaStore', () => {
     const guardado = localStorage.getItem(STORAGE_PREFACTURAS)!;
     expect(JSON.parse(guardado)).toHaveLength(1);
     expect(guardado).not.toContain('pdf_base64');
-    const entrada = TestBed.inject(BitacoraService).entradas().at(-1)!;
-    expect(entrada).toMatchObject({ tipo: 'PREFACTURA_CARGADA', datos: { emergenciaId: 'EMG-2026-001', prefacturaId: 'PRE-001', decision: 'APROBADO', rubroCodigo: 'RUB-ALOJ' } });
-    expect((await TestBed.inject(BitacoraService).verificar()).integra).toBe(true);
+    expect(bitacora.ultima()).toMatchObject({
+      tipo_evento: 'PREFACTURA_CARGADA',
+      emergencia_id: 'EMG-2026-001',
+      datos: { emergenciaId: 'EMG-2026-001', prefacturaId: 'PRE-001', decision: 'APROBADO', rubroCodigo: 'RUB-ALOJ' },
+    });
   });
 
   it('rechaza una duplicada y a quien no puede cargar', async () => {

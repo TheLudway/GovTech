@@ -1,0 +1,202 @@
+{
+  "collection_name": "govtech_hackathon_2026",
+  "description": "Base de datos vectorial para el reto GovTech 2026: Gasto de la emergencia con control previo",
+  
+  "documents": [
+    {
+      "id": "challenge_q",
+      "text": "Pregunta del reto: ¿Cómo poner en una misma plataforma el gasto de la emergencia de todos los actores, con reglas que se verifican antes de asignar recursos y no solo después?",
+      "category": "question",
+      "metadata": {
+        "source": "RETO.md line 9",
+        "topic": "core_question"
+      }
+    },
+    {
+      "id": "key_figures",
+      "text": "Cifras clave: $58,29 billones en necesidades de financiación; 16 departamentos cubiertos; 84% contratos directos; Más de $1 billón en compromisos privados.",
+      "category": "statistics",
+      "metadata": {
+        "source": "RETO.md lines 15-18",
+        "topic": "quantitative_data"
+      }
+    },
+    {
+      "id": "criterion_impacto_publico",
+      "text": "Criterio Impacto público (30%): Demuestra que una compra con sobrecosto, un proveedor atípico o una factura duplicada se detiene antes de girar el dinero, y que el cuadre por rubro se ve al instante.",
+      "category": "criterion",
+      "metadata": {
+        "source": "RETO.md line 32",
+        "topic": "evaluation_criterion"
+      }
+    },
+    {
+      "id": "criterion_sol_tec",
+      "text": "Criterio Solución técnica (25%): Resuelve el punto difícil: el cupo es un porcentaje de un total que cambia con cada compromiso. Define cómo se recalcula y qué pasa con un rubro que queda por encima de su tope.",
+      "category": "criterion",
+      "metadata": {
+        "source": "RETO.md line 33",
+        "topic": "evaluation_criterion"
+      }
+    },
+    {
+      "id": "criterion_innovacion",
+      "text": "Criterio Innovación (20%): Valida antes de asignar, no después. Un tablero muestra lo ya ejecutado; aquí la regla impide gastar por fuera de lo acordado.",
+      "category": "criterion",
+      "metadata": {
+        "source": "RETO.md line 34",
+        "topic": "evaluation_criterion"
+      }
+    },
+    {
+      "id": "criterion_viabilidad",
+      "text": "Criterio Viabilidad (15%): Complementa a SECOP y al régimen legal de contratación, simula las verificaciones ante DIAN y RUES que no admiten integración libre, y deja cada cambio de topes registrado y auditable.",
+      "category": "criterion",
+      "metadata": {
+        "source": "RETO.md line 35",
+        "topic": "evaluation_criterion"
+      }
+    },
+    {
+      "id": "criterion_pitch",
+      "text": "Criterio Pitch (10%): Muestra el ciclo completo con datos: proveedor validado, rubro con tope, asignación, factura, recibido y la alerta que salta cuando algo no cuadra.",
+      "category": "criterion",
+      "metadata": {
+        "source": "RETO.md line 36",
+        "topic": "evaluation_criterion"
+      }
+    },
+    {
+      "id": "metric_exito_1",
+      "text": "Métrica: % del gasto asociado a proveedor validado, rubro aprobado, factura y recibido. Hoy: No se mide. Meta: 100% del gasto registrado.",
+      "category": "metric",
+      "metadata": {
+        "source": "RETO.md lines 67-68",
+        "topic": "success_metric"
+      }
+    },
+    {
+      "id": "metric_exito_2",
+      "text": "Métrica: Tiempo para saber cuánto se ha ejecutado por rubro frente al total comprometido. Hoy: Indeterminado. Meta: Inmediato con cada registro.",
+      "category": "metric",
+      "metadata": {
+        "source": "RETO.md lines 68-69",
+        "topic": "success_metric"
+      }
+    },
+    {
+      "id": "piece_1_actores",
+      "text": "Pieza 1: Actores registrados. Perfil institucional, roles y presupuesto comprometido con respaldo verificable. Obligatorio para recursos públicos, voluntario para privados.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md lines 85-86",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "piece_2_rubros",
+      "text": "Pieza 2: Rubros y topes. Quien coordina define rubros y el porcentaje máximo de cada uno, reasignable con registro de cada cambio.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md line 86-87",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "piece_3_proveedores",
+      "text": "Pieza 3: Proveedores validados. Existencia legal, RUT, beneficiarios finales, experiencia y antecedentes. Quien se inscribe tarde queda con un monto máximo menor.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md lines 87-88",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "piece_4_asignacion",
+      "text": "Pieza 4: Asignación con cupo. Cada asignación descuenta del cupo de su rubro. Cuando se llena, el sistema bloquea.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md line 88",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "piece_5_factura",
+      "text": "Pieza 5: Factura y recibido. Factura electrónica verificable ante la DIAN y constancia de quien recibe el bien o servicio.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md line 89",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "piece_6_cuadre",
+      "text": "Pieza 6: Cuadre permanente. Lo facturado no supera lo asignado, ni lo asignado el tope. Cualquier diferencia salta como alerta.",
+      "category": "system_component",
+      "metadata": {
+        "source": "RETO.md line 90",
+        "topic": "system_pieces"
+      }
+    },
+    {
+      "id": "current_spending",
+      "text": "Dónde se registra hoy: SECOP II (contratos públicos), SIIF Nación (sistema financiero nivel nacional), Fondo Milagro (patrimonio autónomo), ONG y cooperantes (sistemas propios), aportes privados (fuera de registros), hojas de cálculo (gestión manual).",
+      "category": "current_system",
+      "metadata": {
+        "source": "RETO.md lines 118-123",
+        "topic": "existing_systems"
+      }
+    },
+    {
+      "id": "data_sources",
+      "text": "Fuentes de datos: Datos abiertos SECOP I/II en datos.gov.co; Contratos del sismo (sin identificador común); Datos sintéticos (para entidades, presupuestos y facturas).",
+      "category": "data_sources",
+      "metadata": {
+        "source": "RETO.md lines 134-136",
+        "topic": "data_availability"
+      }
+    },
+    {
+      "id": "api_integrations",
+      "text": "APIs: API SECOP datos.gov.co; Verificación facturas DIAN por CUFE; Consulta RUES (servicios web, simular en prototipo); SECOP II valida facturas contra DIAN.",
+      "category": "api_integrations",
+      "metadata": {
+        "source": "RETO.md lines 140-142",
+        "topic": "integrations"
+      }
+    },
+    {
+      "id": "laws_reference",
+      "text": "Normas: Ley 1523 de 2012 (gestión riesgo desastres), Ley 1581 de 2012 (datos personales), Resolución 0075 de 2026 (Contraloría).",
+      "category": "legal",
+      "metadata": {
+        "source": "RETO.md lines 172-174",
+        "topic": "reference_laws"
+      }
+    },
+    {
+      "id": "pitch_requirements",
+      "text": "Entregables: Video pitch/demo 1-1.5 min; publicación LinkedIn/X; repositorio GitHub opcional. La demo debe mostrar ciclo completo: proveedor validado → rubro con tope → asignación → factura → recibido → alerta de cuadre.",
+      "category": "deliverables",
+      "metadata": {
+        "source": "RETO.md lines 182-186",
+        "topic": "pitch_deliverables"
+      }
+    }
+  ],
+  
+  "embedding_config": {
+    "model": "text-embedding-3-small",  # o equivalente
+    "chunk_size": 500,
+    "overlap": 50,
+    "metadata_fields": ["category", "source", "topic", "challenge_area"]
+  },
+  
+  "query_patterns": {
+    "by_criterion": "SELECT * FROM collection WHERE metadata->>'topic' = 'evaluation_criterion' AND metadata->>'category' = '{criterio}'",
+    "by_system_piece": "SELECT * FROM collection WHERE metadata->>'topic' = 'system_pieces' AND metadata->>'category' = 'system_component' LIMIT 6",
+    "stats_and_figures": "SELECT * FROM collection WHERE metadata->>'topic' IN ('statistics', 'quantitative_data')",
+    "full_text_search": "Search across all documents for '{query}' returning top 10 most relevant chunks",
+    "integration_scenario": "SELECT d, m FROM collection AS d JOIN collection AS m ON d.metadata->>'source' = m.metadata->>'source' WHERE d.metadata->>'topic' = 'system_component' AND m.metadata->>'topic' = 'evaluation_criterion'"
+  }
+}

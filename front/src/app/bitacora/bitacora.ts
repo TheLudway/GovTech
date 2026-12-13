@@ -1,99 +1,101 @@
-// Bitácora auditable de solo anexado (ADR 0002).
-// Cada entrada guarda el hash SHA-256 de la anterior, así una edición o un borrado
-// retroactivo rompe la cadena y se detecta al verificarla.
+// Tipos de la Bitácora Auditable unificada (ADR 0002). La Bitácora vive en el backend
+// (backend/src/govtech_api/bitacora.py): el front solo la lee y le anexa eventos por HTTP.
+// No guarda entradas propias ni calcula huellas: la cadena SHA-256 la mantiene y verifica el servidor.
 
-export type TipoEvento =
-  // Modelo anterior (una sola Bolsa global). Se conservan para leer el historial.
-  | 'RUBROS_DEFINICION_INICIAL'
-  | 'RUBRO_CREADO'
-  | 'RUBRO_PORCENTAJE_CAMBIADO'
-  | 'RUBRO_ELIMINADO'
-  | 'BOLSA_TOTAL_CAMBIADA'
+/** Eventos que emiten los módulos de la plataforma (origen PLATAFORMA). */
+export const TIPOS_PLATAFORMA = [
   // Datos iniciales y migración
-  | 'DATOS_DEMO_CARGADOS'
-  | 'MIGRACION_RUBROS_V1'
+  'DATOS_DEMO_CARGADOS',
+  'DATOS_DEMO_REINICIADOS',
+  'MIGRACION_RUBROS_V1',
   // Emergencias
-  | 'EMERGENCIA_REGISTRADA'
-  | 'EMERGENCIA_EDITADA'
-  | 'EMERGENCIA_VINCULADA_API'
+  'EMERGENCIA_VINCULADA_API',
   // Catálogo global de rubros
-  | 'CATALOGO_RUBRO_CREADO'
-  | 'CATALOGO_RUBRO_EDITADO'
-  | 'CATALOGO_RUBRO_ESTADO'
+  'CATALOGO_RUBRO_CREADO',
+  'CATALOGO_RUBRO_EDITADO',
+  'CATALOGO_RUBRO_ESTADO',
   // Configuración presupuestal por emergencia
-  | 'COMPROMISO_REGISTRADO'
-  | 'COMPROMISO_VERIFICADO'
-  | 'COMPROMISO_ANULADO'
-  | 'RUBRO_ASOCIADO'
-  | 'RUBRO_MODIFICADO'
-  | 'RUBRO_REASIGNACION'
-  | 'RUBRO_DESASOCIADO'
-  | 'EXCEPCION_100_REGISTRADA'
-  | 'EXCEPCION_100_CERRADA'
+  'COMPROMISO_REGISTRADO',
+  'COMPROMISO_VERIFICADO',
+  'COMPROMISO_ANULADO',
+  'RUBRO_ASOCIADO',
+  'RUBRO_MODIFICADO',
+  'RUBRO_REASIGNACION',
+  'RUBRO_DESASOCIADO',
+  'EXCEPCION_100_REGISTRADA',
+  'EXCEPCION_100_CERRADA',
   // Facturas
-  | 'PREFACTURA_CARGADA';
+  'PREFACTURA_CARGADA',
+] as const;
 
+/** Eventos que solo emite Control Previo en el backend. No se pueden anexar desde el front. */
+export const TIPOS_CONTROL_PREVIO = [
+  'INICIO_VALIDACION_REGIMEN',
+  'RESOLUCION_HUMANA_REGIMEN',
+  'VERIFICACION_IDENTIDAD_Y_LEGAL',
+  'VERIFICACION_LEGAL_BLOQUEADA_POR_REGIMEN',
+  'EVALUACION_TRAYECTORIA_Y_SENALES',
+  'RESOLUCION_HUMANA_VALIDACION',
+  'REGISTRO_POLITICA_TOPE_INDIVIDUAL',
+  'REGISTRO_ASIGNACION_ACUMULADA',
+] as const;
+
+export type TipoEvento = (typeof TIPOS_PLATAFORMA)[number];
+export type OrigenEvento = 'CONTROL_PREVIO' | 'PLATAFORMA';
+
+/** Entrada tal como la devuelve el backend (BitacoraEntradaDTO). */
 export interface EntradaBitacora {
   seq: number;
   fecha: string;
+  tipo_evento: string;
+  responsable: string;
+  validacion_id: string;
+  resumen: string;
+  evidencia_ref: string;
+  prev_hash: string;
+  hash: string;
+  origen: OrigenEvento;
+  emergencia_id: string | null;
+  motivo: string | null;
+  datos: Record<string, unknown> | null;
+}
+
+/** Integridad de la cadena COMPLETA, recalculada por el servidor (IntegridadBitacoraDTO). */
+export interface IntegridadBitacora {
+  integra: boolean;
+  total_entradas: number;
+  seq_alterada: number | null;
+  ultimo_hash: string;
+}
+
+export interface PaginaBitacora {
+  total: number;
+  offset: number;
+  limit: number;
+  orden: 'asc' | 'desc';
+  integridad: IntegridadBitacora;
+  entradas: EntradaBitacora[];
+}
+
+export interface FiltrosBitacora {
+  tipos?: string[];
+  origen?: OrigenEvento | null;
+  emergenciaId?: string | null;
+  /** AAAA-MM-DD, inclusive. */
+  desde?: string | null;
+  hasta?: string | null;
+  offset?: number;
+  limit?: number;
+  orden?: 'asc' | 'desc';
+}
+
+/** Lo que anexa un módulo. La fecha, el número de secuencia y la huella los pone el servidor. */
+export interface NuevaEntrada {
   usuario: string;
   perfil: string;
   tipo: TipoEvento;
   descripcion: string;
   motivo: string;
+  /** Si trae `emergenciaId`, el evento queda asociado a esa emergencia y se puede filtrar por ella. */
   datos: Record<string, unknown>;
-  hashPrevio: string;
-  hash: string;
-}
-
-export type NuevaEntrada = Omit<EntradaBitacora, 'seq' | 'hashPrevio' | 'hash'>;
-
-export const HASH_INICIAL = '0'.repeat(64);
-
-export async function anexar(cadena: EntradaBitacora[], nueva: NuevaEntrada): Promise<EntradaBitacora> {
-  const ultima = cadena.at(-1);
-  const sinHash = { ...nueva, seq: (ultima?.seq ?? 0) + 1, hashPrevio: ultima?.hash ?? HASH_INICIAL };
-  return { ...sinHash, hash: await hashEntrada(sinHash) };
-}
-
-export interface ResultadoVerificacion {
-  integra: boolean;
-  /** Primera entrada cuyo contenido o enlace no coincide. */
-  seqAlterada?: number;
-}
-
-export async function verificarCadena(cadena: EntradaBitacora[]): Promise<ResultadoVerificacion> {
-  let previo = HASH_INICIAL;
-  for (let i = 0; i < cadena.length; i++) {
-    const e = cadena[i];
-    const { hash, ...resto } = e;
-    if (e.seq !== i + 1 || e.hashPrevio !== previo || hash !== (await hashEntrada(resto))) {
-      return { integra: false, seqAlterada: e.seq };
-    }
-    previo = hash;
-  }
-  return { integra: true };
-}
-
-async function hashEntrada(e: Omit<EntradaBitacora, 'hash'>): Promise<string> {
-  return sha256(jsonEstable(e));
-}
-
-export async function sha256(texto: string): Promise<string> {
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(texto));
-  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-/** JSON con las claves ordenadas, para que el hash no dependa del orden. */
-export function jsonEstable(valor: unknown): string {
-  if (Array.isArray(valor)) return `[${valor.map(jsonEstable).join(',')}]`;
-  if (valor && typeof valor === 'object') {
-    const obj = valor as Record<string, unknown>;
-    return `{${Object.keys(obj)
-      .filter((k) => obj[k] !== undefined)
-      .sort()
-      .map((k) => `${JSON.stringify(k)}:${jsonEstable(obj[k])}`)
-      .join(',')}}`;
-  }
-  return JSON.stringify(valor);
 }

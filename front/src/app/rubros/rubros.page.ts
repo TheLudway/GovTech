@@ -3,6 +3,8 @@ import { Component, ElementRef, computed, inject, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
+import { EntradaBitacora } from '../bitacora/bitacora';
+import { BitacoraService } from '../bitacora/bitacora.service';
 import { ErrorDeValidacion } from '../comun';
 import { CopCortoPipe, copCompleto } from '../cop-corto.pipe';
 import { DatosIniciales } from '../datos-iniciales';
@@ -173,7 +175,7 @@ export class RubrosPage {
       case 'quitar':
         return this.store.evaluarQuitar(a.codigo, this.vQuitar().motivo ?? '');
       case 'reiniciar':
-        return { errores: [], advertencias: ['Se borran emergencias, catálogo, configuraciones y bitácora, y se vuelve a los datos de demostración.'] };
+        return { errores: [], advertencias: ['Se borran emergencias, catálogo, configuraciones y prefacturas de este navegador. La Bitácora no se borra: queda registrado el reinicio.'] };
     }
   });
 
@@ -184,12 +186,17 @@ export class RubrosPage {
     return tope(bolsa, Number.isInteger(p) ? p : 0);
   });
 
-  protected readonly ultimosCambios = computed(() => [...this.store.entradasEmergencia()].reverse().slice(0, 6));
+  // Últimos cambios: se leen de la Bitácora del servidor, filtrados por la emergencia.
+  private readonly bitacora = inject(BitacoraService);
+  protected readonly ultimosCambios = signal<EntradaBitacora[]>([]);
+  protected readonly errorHistorial = signal<string | null>(null);
+  private consultaHistorial = 0;
 
   constructor() {
     void this.datosIniciales.cargar().then(() => {
       if (!this.emergencias.emergencias().length) this.mostrarBuscador.set(true);
       this.paso.set(this.pasoSugerido());
+      this.refrescarHistorialSiVisible();
     });
   }
 
@@ -199,7 +206,26 @@ export class RubrosPage {
       this.resaltado.set(null);
     }
     this.paso.set(p);
+    this.refrescarHistorialSiVisible();
     this.desplazar('.asistente');
+  }
+
+  /** El historial solo se muestra en la revisión: se pide al servidor al llegar ahí. */
+  private refrescarHistorialSiVisible(): void {
+    const id = this.store.emergencia()?.id;
+    if (this.paso() !== 4 || !id) return;
+    const consulta = ++this.consultaHistorial; // descarta respuestas de una emergencia anterior
+    this.errorHistorial.set(null);
+    this.bitacora.consultar({ emergenciaId: id, limit: 6, orden: 'desc' }).then(
+      (p) => {
+        if (consulta === this.consultaHistorial) this.ultimosCambios.set(p.entradas);
+      },
+      (e: Error) => {
+        if (consulta !== this.consultaHistorial) return;
+        this.ultimosCambios.set([]);
+        this.errorHistorial.set(e.message);
+      },
+    );
   }
 
   protected siguiente(): void {
@@ -256,6 +282,7 @@ export class RubrosPage {
     this.aviso.set(null);
     this.resaltado.set(null);
     this.accion.set(null);
+    this.refrescarHistorialSiVisible();
   }
 
   protected abrir(a: Accion): void {
@@ -335,10 +362,11 @@ export class RubrosPage {
         case 'reiniciar':
           await this.datosIniciales.reiniciar();
           this.paso.set(this.pasoSugerido());
-          this.aviso.set({ texto: 'Datos de demostración restablecidos.' });
+          this.aviso.set({ texto: 'Datos de demostración restablecidos. La Bitácora conserva todo el historial.' });
           break;
       }
       this.accion.set(null);
+      this.refrescarHistorialSiVisible();
     } catch (e) {
       this.errorGuardar.set(e instanceof ErrorDeValidacion ? e.message : 'No se pudo guardar el cambio. Intenta de nuevo.');
     } finally {

@@ -1,10 +1,10 @@
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { AuthService } from '../auth/auth.service';
 import { Perfil } from '../auth/perfiles';
-import { BitacoraService } from '../bitacora/bitacora.service';
+import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
 import { DatosIniciales } from '../datos-iniciales';
 import { EmergenciasStore } from '../emergencias/emergencias.store';
 import { listadoInundacion, procesoInundacion } from '../emergencias/proceso.fixture';
@@ -14,11 +14,18 @@ import { RubrosStore } from './rubros.store';
 
 const MOTIVO = 'Ajuste aprobado en comité de emergencia';
 
+let bitacora: BitacoraFalsa;
+
 async function preparar(perfil: Perfil) {
   localStorage.clear();
   sessionStorage.clear();
+  bitacora = new BitacoraFalsa();
   TestBed.configureTestingModule({
-    providers: [provideRouter([{ path: 'rubros', component: RubrosPage }]), provideHttpClient(), provideHttpClientTesting()],
+    providers: [
+      provideRouter([{ path: 'rubros', component: RubrosPage }]),
+      provideHttpClient(withInterceptors([bitacoraEnMemoria(bitacora)])),
+      provideHttpClientTesting(),
+    ],
   });
   TestBed.inject(AuthService).iniciarSesion({ nombre: 'Ana Gómez', correo: 'ana@ungrd.gov.co', organizacion: 'UNGRD', perfil });
   await TestBed.inject(DatosIniciales).cargar();
@@ -210,7 +217,7 @@ describe('Asistente de Rubros y topes', () => {
     await vi.waitFor(() => expect(TestBed.inject(RubrosStore).resumen()!.superaCien).toBe(true));
     await fixture.whenStable();
     expect(html.textContent).toContain('Excepción vigente');
-    expect(TestBed.inject(BitacoraService).entradas().at(-1)!.tipo).toBe('EXCEPCION_100_REGISTRADA');
+    expect(bitacora.ultima()!.tipo_evento).toBe('EXCEPCION_100_REGISTRADA');
   });
 });
 
@@ -339,5 +346,19 @@ describe('Sección Catálogo de rubros', () => {
     await irAPaso(fixture, 3);
     expect(html.querySelector('app-catalogo-card')).toBeNull();
     expect(html.querySelector('a[href="/catalogo-rubros"]')).not.toBeNull();
+  });
+});
+describe('Historial de Rubros y topes desde la Bitácora del servidor', () => {
+  it('la revisión muestra los últimos cambios de la emergencia leídos del servidor', async () => {
+    await preparar('coordinador');
+    bitacora.anexar({ tipo_evento: 'RUBRO_MODIFICADO', responsable: 'Otra persona · Coordinador', resumen: 'Cambio de otra emergencia', emergencia_id: 'OTRA' });
+    const fixture = TestBed.createComponent(RubrosPage);
+    const html = fixture.nativeElement as HTMLElement;
+    await vi.waitFor(async () => {
+      await fixture.whenStable();
+      expect(html.textContent).toContain('Cargó datos de demostración');
+    });
+    expect(html.textContent).not.toContain('Cambio de otra emergencia');
+    expect(html.textContent).toContain('Sistema · sistema');
   });
 });

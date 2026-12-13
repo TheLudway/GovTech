@@ -47,7 +47,15 @@ también hará falta ese backend.
 | `src/app/rubros/rubros.page.*`, `compromisos-card.ts`, `catalogo-card.ts` | Pantalla de Rubros y topes. |
 | `src/app/facturas/` | Carga de prefacturas: servicio de la API, reglas, almacenamiento y pantalla. |
 | `src/app/datos-iniciales.ts` | Datos de demostración y migración única desde `govtech_rubros_v1`. |
-| `src/app/bitacora/` | Bitácora de solo anexado con cadena SHA-256 (ADR 0002), filtrable por emergencia. |
+| `src/app/bitacora/` | Cliente HTTP de la bitácora del backend (`/api/bitacora`) y su pantalla en vivo. El front no guarda eventos. |
+
+## Bitácora (única, en el backend)
+
+- La fuente de verdad es la bitácora del backend: una sola cadena SHA-256 de solo anexado (ADR 0002) para Control Previo y la plataforma.
+- La pantalla consulta `GET /api/bitacora` con filtros (tipo, origen, emergencia, fechas) en páginas de 50, y verifica la cadena con `GET /api/bitacora/integridad`.
+- Los módulos escriben con `POST /api/bitacora/eventos`. El servidor pone fecha, secuencia y hash. Si la escritura falla, el cambio no se aplica.
+- "Reiniciar datos de demostración" ya no borra la bitácora: anexa `DATOS_DEMO_REINICIADOS`.
+- Las entradas antiguas en `localStorage` (`govtech_bitacora_v1`) ya no se muestran ni se migran.
 
 ## Emergencias (vinculadas a la API de procesos)
 
@@ -77,7 +85,7 @@ también hará falta ese backend.
 - La pantalla es un asistente de 4 pasos (Registro, Fondos, Rubros, Revisión). Abre en el primer paso pendiente,
   dice "Qué hacer ahora" y, tras cada acción, muestra el resultado, resalta lo cambiado y ofrece el siguiente paso.
   Los montos se muestran en millones ($ 118.000 M); el valor exacto aparece al pasar el mouse.
-- Todo se guarda en `localStorage` del navegador; en producción debe ir al backend.
+- La configuración se guarda en `localStorage` del navegador (en producción debe ir al backend). La bitácora ya está en el backend.
 ## Prefacturas (pieza 5, parcial)
 
 - El Proveedor (o el Coordinador en su nombre) sube el PDF de su factura en **Prefacturas**. El front llama a
@@ -87,7 +95,7 @@ también hará falta ese backend.
   `SOLICITUD_COORDINADOR` = Revisión humana, `APROBADO` = Sin alertas.
 - El proveedor elige el rubro de la emergencia seleccionada y confirma que los datos leídos coinciden con su factura antes de guardar.
   Se rechazan duplicados (mismo PDF, mismo emisor y número, o mismo CUFE). El Proveedor ve solo sus prefacturas (ADR 0005).
-- Del PDF solo se guardan nombre, tamaño y huella SHA-256. Cada carga queda en la bitácora. Todo en `localStorage`.
+- Del PDF solo se guardan nombre, tamaño y huella SHA-256. Cada carga queda en la bitácora del backend. Las prefacturas se guardan en `localStorage`.
 - **La llave de Groq** se define en `front/.env` (`GROQ_API_KEY`). El proxy la agrega al cuerpo de la petición; nunca llega al navegador.
   Sin ella el servicio responde 400 "Falta el parámetro groq_api_key" y la pantalla lo explica.
 - Pendiente: verificar el CUFE ante la DIAN, la constancia de recibido y la revisión del Coordinador.
