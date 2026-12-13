@@ -8,6 +8,7 @@ import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
 import { DatosIniciales } from '../datos-iniciales';
 import { EmergenciasStore } from '../emergencias/emergencias.store';
 import { listadoInundacion, procesoInundacion } from '../emergencias/proceso.fixture';
+import { flushBolsaTotal } from '../actores/actores.testing';
 import { CatalogoPage } from './catalogo.page';
 import { RubrosPage } from './rubros.page';
 import { RubrosStore } from './rubros.store';
@@ -263,6 +264,7 @@ describe('Paso 1: buscar y vincular el registro de la API', () => {
     expect(pasoActual(html)).toBe('Paso 2: Fondos');
     expect(html.querySelector('.resultado')?.textContent).toContain('Trabajando sobre');
     expect(html.querySelector('.barra-contexto')?.textContent).toContain(e.nombre.slice(0, 20));
+    flushBolsaTotal(http);
     http.verify();
   });
 

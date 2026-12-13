@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpInterceptorFn, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { throwError } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
@@ -232,5 +233,57 @@ describe('EmergenciasStore: vinculación con la API', () => {
   it('solo el Coordinador vincula registros', async () => {
     const { emergencias } = preparar('actor');
     await expect(emergencias.vincular(procesoInundacion(), null, CRITERIOS, VINCULO)).rejects.toThrow('Solo el Coordinador');
+  });
+});
+
+describe('Bolsa Total real de Actores (#24, #26): ya no se simula en el store', () => {
+  /** Deja correr el `effect()` de RubrosStore (y el `.then()` de su fetch) tras un cambio de señal. */
+  function esperarEfectos(): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, 0));
+  }
+
+  function prepararConHttpTesting() {
+    localStorage.clear();
+    sessionStorage.clear();
+    const bitacora = new BitacoraFalsa();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(withInterceptors([bitacoraEnMemoria(bitacora)])), provideHttpClientTesting()],
+    });
+    TestBed.inject(AuthService).iniciarSesion({ nombre: 'Ana Gómez', correo: 'ana@ungrd.gov.co', organizacion: 'UNGRD', perfil: 'coordinador' });
+    return {
+      datos: TestBed.inject(DatosIniciales),
+      store: TestBed.inject(RubrosStore),
+      http: TestBed.inject(HttpTestingController),
+    };
+  }
+
+  it('al seleccionar una emergencia, consulta /api/actores/bolsa-total y la usa en vez de sumar Compromisos locales', async () => {
+    const { datos, store, http } = prepararConHttpTesting();
+    await datos.cargar(); // siembra la demo: localmente sumaría 500.000.000.000 de Compromisos
+    await esperarEfectos();
+
+    const req = http.expectOne((r) => r.url === '/api/actores/bolsa-total');
+    expect(req.request.params.get('emergencia_id')).toBe(EMERGENCIA_DEMO.id);
+    req.flush({ emergencia_id: EMERGENCIA_DEMO.id, bolsa_total_cop: 999_000_000_000 });
+    await esperarEfectos();
+
+    expect(store.resumen()!.bolsaTotal).toBe(999_000_000_000);
+    const agua = store.rubros().find((r) => r.codigo === 'RUB-AGUA')!;
+    expect(agua.tope).toBe(249_750_000_000); // 25 % de 999.000M, ya no de los 500.000M locales
+    http.verify();
+  });
+
+  it('si la consulta falla, sigue mostrando la suma local de Compromisos (sin romper la demo)', async () => {
+    const { datos, store, http } = prepararConHttpTesting();
+    await datos.cargar();
+    await esperarEfectos();
+
+    const req = http.expectOne((r) => r.url === '/api/actores/bolsa-total');
+    req.flush('sin backend', { status: 503, statusText: 'Service Unavailable' });
+    await Promise.resolve();
+
+    expect(store.resumen()!.bolsaTotal).toBe(500_000_000_000);
+    http.verify();
   });
 });

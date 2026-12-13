@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
+import { flushBolsaTotal } from '../actores/actores.testing';
 import { AuthService } from '../auth/auth.service';
 import { Perfil } from '../auth/perfiles';
 import { BitacoraFalsa, bitacoraEnMemoria } from '../bitacora/bitacora.testing';
@@ -294,6 +295,7 @@ describe('Pantalla Prefacturas', () => {
     expect(html.querySelector('.resultado')?.textContent).toContain('PRE-001');
     expect(html.querySelector('[data-prefactura="PRE-001"]')?.textContent).toContain('Prefactura');
     expect(html.querySelector('[data-prefactura="PRE-001"]')?.textContent).toContain('FE 107');
+    flushBolsaTotal(http);
     http.verify();
   });
 
