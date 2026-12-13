@@ -1,0 +1,67 @@
+<div class="login">
+  <section class="login-hero">
+    <div class="login-hero-contenido">
+      <span class="marca-logo marca-logo-lg"><i class="bi bi-shield-lock"></i></span>
+      <h1>Control previo del gasto de la emergencia</h1>
+      <p class="lead">
+        Reglas que se verifican <strong>antes</strong> de asignar recursos, no después.
+      </p>
+      <ul class="login-puntos">
+        <li><i class="bi bi-shield-check"></i> Proveedores validados en RUES, SECOP y PEP</li>
+        <li><i class="bi bi-pie-chart"></i> Rubros con topes y cupo dinámico</li>
+        <li><i class="bi bi-receipt"></i> Facturas verificadas ante la DIAN</li>
+        <li><i class="bi bi-bar-chart-line"></i> Cuadre por rubro al instante</li>
+      </ul>
+      <small class="login-pie">GovTech Hackathon 2026 · Reto PNUD · SIGOB</small>
+    </div>
+  </section>
+
+  <section class="login-form">
+    <form class="login-card" [formGroup]="form" (ngSubmit)="ingresar()" novalidate>
+      <h2>Ingresar</h2>
+      <p class="text-body-secondary mb-4">Elige con qué perfil quieres ver la plataforma.</p>
+
+      <div class="mb-3">
+        <label class="form-label" for="l-nombre">Nombre</label>
+        <input id="l-nombre" class="form-control" formControlName="nombre" [class.is-invalid]="invalido('nombre')" autocomplete="name" />
+        <div class="invalid-feedback">Escribe tu nombre.</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="l-correo">Correo</label>
+        <input id="l-correo" type="email" class="form-control" formControlName="correo" [class.is-invalid]="invalido('correo')" autocomplete="email" />
+        <div class="invalid-feedback">Escribe un correo válido.</div>
+      </div>
+
+      <div class="mb-3">
+        <label class="form-label" for="l-org">Organización <span class="text-body-secondary">(opcional)</span></label>
+        <input id="l-org" class="form-control" formControlName="organizacion" placeholder="Ej. UNGRD" />
+      </div>
+
+      <fieldset class="mb-4">
+        <legend class="form-label fs-6">Perfil</legend>
+        <div class="selector-perfil">
+          @for (p of perfiles; track p.id) {
+            <label class="opcion-perfil">
+              <input type="radio" formControlName="perfil" [value]="p.id" />
+              <span class="opcion-perfil-cuerpo">
+                <i class="bi {{ p.icono }}"></i>
+                <strong>{{ p.nombre }}</strong>
+                <small>{{ p.descripcion }}</small>
+              </span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      <button type="submit" class="btn btn-primary btn-lg w-100">
+        Ingresar <i class="bi bi-arrow-right ms-1"></i>
+      </button>
+
+      <p class="small text-body-secondary mt-3 mb-0">
+        <i class="bi bi-info-circle"></i> Modo demostración: no hay autenticación real. En producción
+        los permisos los asigna la organización, no un selector (ADR 0005).
+      </p>
+    </form>
+  </section>
+</div>
