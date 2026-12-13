@@ -1,0 +1,85 @@
+import { Injectable, inject } from '@angular/core';
+import { BitacoraService } from './bitacora/bitacora.service';
+import { leerJson } from './comun';
+import { EMERGENCIA_DEMO } from './emergencias/emergencias.domain';
+import { EmergenciasStore } from './emergencias/emergencias.store';
+import { CatalogoStore } from './rubros/catalogo.store';
+import { esEstadoV1 } from './rubros/rubros.domain';
+import { RubrosStore, STORAGE_RUBROS_V1 } from './rubros/rubros.store';
+
+/** Marca de que la migración desde govtech_rubros_v1 ya se ejecutó. */
+export const MARCA_MIGRACION = 'govtech_migracion_rubros_v1';
+
+/**
+ * Carga los datos de demostración la primera vez y migra el modelo anterior.
+ * Es idempotente: la migración se ejecuta una sola vez y nunca sobrescribe datos.
+ */
+@Injectable({ providedIn: 'root' })
+export class DatosIniciales {
+  private readonly emergencias = inject(EmergenciasStore);
+  private readonly catalogo = inject(CatalogoStore);
+  private readonly rubros = inject(RubrosStore);
+  private readonly bitacora = inject(BitacoraService);
+  private promesa?: Promise<void>;
+
+  cargar(): Promise<void> {
+    return (this.promesa ??= this.ejecutar());
+  }
+
+  /** Solo para "Reiniciar datos de demostración": vuelve al estado inicial sin migrar de nuevo. */
+  async reiniciar(): Promise<void> {
+    this.bitacora.borrarTodo();
+    this.emergencias.reemplazarTodo([]);
+    this.catalogo.reemplazarTodo([]);
+    this.rubros.reemplazarTodo({});
+    localStorage.setItem(MARCA_MIGRACION, JSON.stringify({ ejecutadaEn: new Date().toISOString(), origen: 'reinicio' }));
+    this.promesa = undefined;
+    await this.cargar();
+  }
+
+  private async ejecutar(): Promise<void> {
+    const emergenciaSembrada = this.emergencias.sembrarSiVacio();
+    const catalogoSembrado = this.catalogo.sembrarSiVacio();
+    const demoId = EMERGENCIA_DEMO.id;
+
+    if (!localStorage.getItem(MARCA_MIGRACION)) {
+      const v1 = leerJson<unknown>(STORAGE_RUBROS_V1, null);
+      let origen: 'v1' | 'sin-datos' | 'ya-existia' = 'sin-datos';
+
+      if (this.rubros.tieneConfig(demoId)) {
+        origen = 'ya-existia'; // nunca se sobrescribe una configuración existente
+      } else if (esEstadoV1(v1)) {
+        this.emergencias.asegurarDemo();
+        const { config, rubrosCatalogo } = this.rubros.migrarDesdeV1(v1, demoId);
+        const agregados = this.catalogo.agregarFaltantes(rubrosCatalogo);
+        origen = 'v1';
+        await this.bitacora.anexar({
+          fecha: new Date().toISOString(),
+          usuario: 'Sistema',
+          perfil: 'sistema',
+          tipo: 'MIGRACION_RUBROS_V1',
+          descripcion:
+            `Migró ${config.lineas.length} rubros y la Bolsa Total del modelo anterior a la emergencia ${demoId}. ` +
+            `La clave ${STORAGE_RUBROS_V1} se conserva sin cambios.`,
+          motivo: 'Cambio a configuración presupuestal por emergencia.',
+          datos: { emergenciaId: demoId, v1, rubrosAgregadosAlCatalogo: agregados.map((r) => r.codigo) },
+        });
+      } else if (this.emergencias.emergencias().some((e) => e.id === demoId)) {
+        this.rubros.sembrarDemo(demoId);
+      }
+      localStorage.setItem(MARCA_MIGRACION, JSON.stringify({ ejecutadaEn: new Date().toISOString(), origen }));
+
+      if (origen === 'sin-datos' && (emergenciaSembrada || catalogoSembrado)) {
+        await this.bitacora.anexar({
+          fecha: new Date().toISOString(),
+          usuario: 'Sistema',
+          perfil: 'sistema',
+          tipo: 'DATOS_DEMO_CARGADOS',
+          descripcion: `Cargó datos de demostración: emergencia ${demoId}, catálogo de rubros y su configuración presupuestal.`,
+          motivo: 'Datos sintéticos para la demostración.',
+          datos: { emergenciaId: demoId },
+        });
+      }
+    }
+  }
+}

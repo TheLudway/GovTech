@@ -10,6 +10,8 @@ from fastapi import FastAPI, HTTPException, Path, Query
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
 from govtech_api.classifier import FECHA_SISMO, construir_listado_con_polars
 from govtech_api.croma_gateway import CromaGateway, CromaUpstreamError, HttpCromaGateway
+from govtech_api.control_previo import ControlPrevioService
+from govtech_api.control_previo_routes import create_control_previo_router
 from govtech_api.pdf_processor import extraer_datos_ocr_pdf, ejecutar_motor_validacion
 from govtech_api.pdf_schemas import (
     SolicitudProcesarPDF,
@@ -313,6 +315,20 @@ def create_app(
         )
 
         return respuesta
+
+    # Control previo existente
+    service_holder: dict[str, ControlPrevioService] = {}
+
+    def resolve_control_previo_service() -> ControlPrevioService:
+        if "instance" not in service_holder:
+            service_holder["instance"] = ControlPrevioService(
+                croma_gateway=resolve_gateway(),
+                today=get_today,
+            )
+        return service_holder["instance"]
+
+    # Agregar router de control previo
+    application.include_router(create_control_previo_router(resolve_control_previo_service))
 
     return application
 

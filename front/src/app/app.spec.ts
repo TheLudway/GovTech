@@ -1,194 +1,147 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { App } from './app';
-import { cromaAuthInterceptor } from './croma/croma-auth.interceptor';
-import { normalizarLlave } from './croma/croma-key.service';
-import { Empresa, PaginaCroma } from './croma/empresa.model';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
+import { routes } from './app.routes';
+import { AuthService, Usuario } from './auth/auth.service';
+import { CromaKeyService } from './croma/croma-key.service';
+import { menuPara } from './layout/menu';
 
-const URL = '/croma/co/supersociedades/companies-search/v1';
+const coordinadora: Usuario = {
+  nombre: 'Ana Gómez',
+  correo: 'ana@ungrd.gov.co',
+  organizacion: 'UNGRD',
+  perfil: 'coordinador',
+};
 
-function pagina(page: number, extra: Partial<PaginaCroma<Empresa>> = {}): PaginaCroma<Empresa> {
-  return {
-    as_of: '2026-01-01T00:00:00Z',
-    results: [
-      {
-        id: `f-${page}`,
-        filing_id: null,
-        document_number: '900123456',
-        name: `EMPRESA PAGINA ${page}`,
-        fiscal_year: 2024,
-        cutoff_date: '2024-12-31',
-        ciiu_code: '4220',
-        sector: null,
-        macrosector: 'construccion',
-        department: 'ANTIOQUIA',
-        city: 'MEDELLIN',
-        supervision_status: 'VIGILANCIA',
-        revenue: 1500000,
-        net_income: 1000,
-        total_assets: 2000,
-      },
-    ],
-    count: 1,
-    page,
-    per_page: 20,
-    total: 45,
-    total_is_exact: true,
-    total_pages: 3,
-    ...extra,
-  };
+function boton(html: HTMLElement, texto: string): HTMLButtonElement {
+  const b = [...html.querySelectorAll('button')].find((x) => x.textContent?.includes(texto));
+  if (!b) throw new Error(`No hay botón "${texto}"`);
+  return b;
 }
 
-describe('App', () => {
-  let http: HttpTestingController;
+describe('Marco de la aplicación', () => {
+  let harness: RouterTestingHarness;
+  let auth: AuthService;
 
   beforeEach(async () => {
     sessionStorage.clear();
-    await TestBed.configureTestingModule({
-      imports: [App],
+    TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(withInterceptors([cromaAuthInterceptor])),
+        provideRouter(routes, withComponentInputBinding()),
+        provideHttpClient(),
         provideHttpClientTesting(),
       ],
-    }).compileComponents();
-    http = TestBed.inject(HttpTestingController);
-  });
-
-  afterEach(() => http.verify());
-
-  it('carga la primera página por POST y muestra los resultados', async () => {
-    const fixture = TestBed.createComponent(App);
-    const req = http.expectOne(URL);
-    expect(req.request.method).toBe('POST');
-    expect(req.request.body).toEqual({ macrosector: 'any', per_page: 20, page: 1 });
-    req.flush({ data: pagina(1) });
-    await fixture.whenStable();
-
-    const html = fixture.nativeElement as HTMLElement;
-    expect(html.textContent).toContain('EMPRESA PAGINA 1');
-    expect(html.textContent).toContain('Página 1 de 3');
-  });
-
-  it('pide la siguiente página con los filtros del formulario', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne(URL).flush({ data: pagina(1) });
-    await fixture.whenStable();
-
-    const html = fixture.nativeElement as HTMLElement;
-    const query = html.querySelector<HTMLInputElement>('input[formcontrolname="query"]')!;
-    query.value = '  constructora ';
-    query.dispatchEvent(new Event('input'));
-
-    const siguiente = [...html.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Siguiente'),
-    )!;
-    siguiente.click();
-
-    const req = http.expectOne(URL);
-    expect(req.request.body).toEqual({
-      query: 'constructora',
-      macrosector: 'any',
-      per_page: 20,
-      page: 2,
     });
-    req.flush({ data: pagina(2) });
-    await fixture.whenStable();
-    expect(html.textContent).toContain('EMPRESA PAGINA 2');
+    auth = TestBed.inject(AuthService);
+    harness = await RouterTestingHarness.create();
   });
 
-  it('deshabilita "Siguiente" en la última página exacta', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne(URL).flush({ data: pagina(3) });
-    await fixture.whenStable();
-
-    const html = fixture.nativeElement as HTMLElement;
-    const siguiente = [...html.querySelectorAll('button')].find((b) =>
-      b.textContent?.includes('Siguiente'),
-    )!;
-    expect(siguiente.disabled).toBe(true);
+  it('sin sesión redirige al ingreso', async () => {
+    await harness.navigateByUrl('/panel');
+    expect(TestBed.inject(Router).url).toBe('/login');
+    expect(harness.routeNativeElement?.textContent).toContain('Ingresar');
   });
 
-  it('sin llave en la interfaz no manda Authorization (la pone el proxy desde .env)', () => {
-    TestBed.createComponent(App);
-    const req = http.expectOne(URL);
-    expect(req.request.headers.has('Authorization')).toBe(false);
-    req.flush({ data: pagina(1) });
+  it('el ingreso crea la sesión con el perfil elegido y abre el panel', async () => {
+    await harness.navigateByUrl('/login');
+    const html = harness.routeNativeElement!;
+
+    const escribir = (id: string, valor: string) => {
+      const input = html.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = valor;
+      input.dispatchEvent(new Event('input'));
+    };
+    escribir('l-nombre', 'Luis Pérez');
+    escribir('l-correo', 'luis@alcaldia.gov.co');
+    const actor = [...html.querySelectorAll('label.opcion-perfil')]
+      .find((l) => l.querySelector('strong')?.textContent === 'Actor')!
+      .querySelector<HTMLInputElement>('input[type="radio"]')!;
+    actor.click();
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await harness.fixture.whenStable();
+
+    expect(auth.usuario()).toEqual({
+      nombre: 'Luis Pérez',
+      correo: 'luis@alcaldia.gov.co',
+      organizacion: 'Sin organización',
+      perfil: 'actor',
+    });
+    expect(TestBed.inject(Router).url).toBe('/panel');
   });
 
-  it('usa la llave ingresada en el campo, la enmascara y la guarda en sessionStorage', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne(URL).flush({ data: pagina(1) });
-    await fixture.whenStable();
+  it('no deja ingresar sin nombre ni correo válido', async () => {
+    await harness.navigateByUrl('/login');
+    const html = harness.routeNativeElement!;
+    html.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await harness.fixture.whenStable();
 
-    const html = fixture.nativeElement as HTMLElement;
-    const input = html.querySelector<HTMLInputElement>('input[aria-label="CROMA_API_KEY"]')!;
-    expect(input.type).toBe('password');
-    input.value = '  croma_live_abcdefghij1234  ';
-    input.dispatchEvent(new Event('input'));
-    await fixture.whenStable();
+    expect(auth.usuario()).toBeNull();
+    expect(html.querySelectorAll('.is-invalid').length).toBe(2);
+  });
 
-    input.form!.dispatchEvent(new Event('submit'));
+  it('muestra el menú según el perfil', async () => {
+    auth.iniciarSesion({ ...coordinadora, perfil: 'proveedor' });
+    await harness.navigateByUrl('/panel');
+    const menu = harness.fixture.nativeElement.querySelector('.sidebar-nav') as HTMLElement;
 
-    const req = http.expectOne(URL);
-    expect(req.request.headers.get('Authorization')).toBe('Bearer croma_live_abcdefghij1234');
-    expect(req.request.body.page).toBe(1);
-    req.flush({ data: pagina(1) });
-    await fixture.whenStable();
+    expect(menu.textContent).toContain('Proveedores');
+    expect(menu.textContent).toContain('Facturas y recibidos');
+    expect(menu.textContent).not.toContain('Rubros y topes');
+    expect(menu.textContent).not.toContain('Revisión humana');
+  });
 
-    expect(sessionStorage.getItem('croma_api_key')).toBe('croma_live_abcdefghij1234');
-    expect(html.textContent).toContain('croma_live_…1234');
-    expect(html.textContent).not.toContain('croma_live_abcdefghij1234');
+  it('no deja entrar por URL a un módulo fuera del perfil', async () => {
+    auth.iniciarSesion({ ...coordinadora, perfil: 'proveedor' });
+    await harness.navigateByUrl('/rubros');
+    expect(TestBed.inject(Router).url).toBe('/panel');
+  });
 
-    const olvidar = [...html.querySelectorAll('button')].find((b) => b.textContent?.includes('Cambiar llave'))!;
-    olvidar.click();
-    await fixture.whenStable();
+  it('un módulo en construcción explica sus validaciones', async () => {
+    auth.iniciarSesion(coordinadora);
+    await harness.navigateByUrl('/asignaciones');
+    const texto = harness.routeNativeElement!.textContent;
+
+    expect(texto).toContain('En construcción');
+    expect(texto).toContain('Pieza 4 del reto');
+    expect(texto).toContain('No supera el cupo disponible del rubro');
+  });
+
+  it('cerrar sesión borra la sesión y la llave de Croma y vuelve al ingreso', async () => {
+    auth.iniciarSesion(coordinadora);
+    TestBed.inject(CromaKeyService).guardar('croma_live_abc123');
+    await harness.navigateByUrl('/panel');
+    const html = harness.fixture.nativeElement as HTMLElement;
+
+    expect(html.querySelector('.avatar')?.textContent).toBe('AG');
+    html.querySelector<HTMLButtonElement>('.btn-usuario')!.click();
+    await harness.fixture.whenStable();
+    boton(html, 'Cerrar sesión').click();
+    await harness.fixture.whenStable();
+
+    expect(auth.usuario()).toBeNull();
+    expect(sessionStorage.getItem('govtech_sesion')).toBeNull();
     expect(sessionStorage.getItem('croma_api_key')).toBeNull();
-    expect(html.querySelector('input[aria-label="CROMA_API_KEY"]')).not.toBeNull();
+    expect(TestBed.inject(Router).url).toBe('/login');
   });
 
-  it('muestra un mensaje claro cuando la llave es inválida', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne(URL).flush(
-      { error: { type: 'authentication_error', code: 'invalid_api_key', message: 'x' } },
-      { status: 401, statusText: 'Unauthorized' },
+  it('explorar empresas sigue consultando Croma dentro del marco', async () => {
+    auth.iniciarSesion(coordinadora);
+    await harness.navigateByUrl('/empresas');
+    const req = TestBed.inject(HttpTestingController).expectOne(
+      '/croma/co/supersociedades/companies-search/v1',
     );
-    await fixture.whenStable();
-
-    const alerta = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alerta?.textContent).toContain('CROMA_API_KEY');
-  });
-
-  it('muestra el código real de Croma cuando la llave es personal', async () => {
-    const fixture = TestBed.createComponent(App);
-    http.expectOne(URL).flush(
-      {
-        error: {
-          type: 'authentication_error',
-          code: 'personal_api_key_not_allowed',
-          message: 'Personal API keys are not allowed. Use an organization key.',
-        },
-      },
-      { status: 401, statusText: 'Unauthorized' },
-    );
-    await fixture.whenStable();
-
-    const alerta = (fixture.nativeElement as HTMLElement).querySelector('[role="alert"]');
-    expect(alerta?.textContent).toContain('llave es personal');
-    expect(alerta?.textContent).toContain('personal_api_key_not_allowed');
+    expect(req.request.method).toBe('POST');
+    req.flush({ data: { as_of: null, results: [], count: 0, page: 1, per_page: 20, total: 0, total_is_exact: true, total_pages: 0 } });
   });
 });
 
-describe('normalizarLlave', () => {
-  it.each([
-    ['croma_live_abc123', 'croma_live_abc123'],
-    ['  croma_live_abc123\n', 'croma_live_abc123'],
-    ['Bearer croma_live_abc123', 'croma_live_abc123'],
-    ['Authorization: Bearer croma_live_abc123', 'croma_live_abc123'],
-    ['CROMA_API_KEY=croma_live_abc123', 'croma_live_abc123'],
-    ['"croma_live_abc123"', 'croma_live_abc123'],
-    ['croma_live_abc 123', 'croma_live_abc123'],
-  ])('%j → %j', (entrada, esperado) => {
-    expect(normalizarLlave(entrada)).toBe(esperado);
+describe('menuPara', () => {
+  it('el coordinador ve todos los módulos y el auditor no ve asignaciones', () => {
+    const rutas = (p: Parameters<typeof menuPara>[0]) => menuPara(p).flatMap((s) => s.items.map((i) => i.ruta));
+    expect(rutas('coordinador')).toContain('revision');
+    expect(rutas('auditor')).toContain('bitacora');
+    expect(rutas('auditor')).not.toContain('asignaciones');
   });
 });

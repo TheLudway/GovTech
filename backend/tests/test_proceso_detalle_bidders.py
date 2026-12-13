@@ -141,18 +141,121 @@ async def test_get_process_detail_handles_sealed_bids_and_1_to_many_enriched_bid
 
         by_nit = {b["documento_nit"]: b for b in body_eval["bidders"]}
         ok_bidder = by_nit["900412889"]
-        assert ok_bidder["control_previo"]["veredicto"] == "VALIDADO"
+        assert ok_bidder["control_previo"]["veredicto"] == "PENDIENTE_REVISION_HUMANA"
         assert ok_bidder["control_previo"]["estado_fuentes"] == "VERIFICADA"
         assert ok_bidder["control_previo"]["creada_post_sismo"] is False
         assert ok_bidder["control_previo"]["ciiu_coherente_con_rubro"] is True
         assert ok_bidder["control_previo"]["contratos_previos_secop"] == 14
+        assert any(
+            "Régimen legal aplicable" in alerta
+            for alerta in ok_bidder["control_previo"]["alertas"]
+        )
 
         atipico = by_nit["901999310"]
-        assert atipico["control_previo"]["veredicto"] == "ALERTA_PREVENTIVA"
+        assert atipico["control_previo"]["veredicto"] == "PENDIENTE_REVISION_HUMANA"
         assert atipico["control_previo"]["creada_post_sismo"] is True
         assert atipico["control_previo"]["ciiu_coherente_con_rubro"] is False
         assert atipico["control_previo"]["es_pep_o_vinculado"] is True
         assert len(atipico["control_previo"]["alertas"]) >= 3
+
+
+@pytest.mark.asyncio
+async def test_supplier_alerts_and_ambiguous_source_data_never_create_hard_block_or_success() -> None:
+    from govtech_api.main import create_app
+
+    proc = _proc("secop_ii:CO1.REQ.6001", notice_uid="CO1.NTC.6001")
+    bidder = {
+        "id": "secop_ii:CO1.REQ.6001:900112233",
+        "platform": "secop_ii",
+        "process_id": "secop_ii:CO1.REQ.6001",
+        "bidder": "PROVEEDOR PARA REVISIÓN",
+        "bidder_document": "900112233",
+        "bidder_document_type": "NIT",
+        "score": None,
+        "awarded": None,
+        "contract_number": None,
+        "published_date": "2026-11-25",
+    }
+    fake = FakeCromaGateway(
+        process_records={"secop_ii:CO1.REQ.6001": proc},
+        bidders_by_process={"CO1.NTC.6001": [bidder]},
+        rues_by_nit={
+            "900112233": {
+                "found": True,
+                "entity": {
+                    "registration_status": "CANCELADA",
+                    "registration_date": "2018-03-14",
+                    "primary_activity": "4290",
+                },
+            }
+        },
+        secop_profiles={"900112233": {"found": True, "as_contractor": {"contracts": 0}}},
+        secop_sanctions={
+            "900112233": [{"status": "investigación", "provider_document": "900112233"}]
+        },
+        pep_by_doc={
+            "900112233": {
+                "found": True,
+                "exposed_now": True,
+                "related_to_exposed_now": False,
+            }
+        },
+    )
+    app = create_app(croma_gateway=fake, today=date(2026, 12, 12))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        response = await client.get("/api/emergencia/procesos/secop_ii:CO1.REQ.6001")
+
+    assert response.status_code == 200
+    control = response.json()["bidders"][0]["control_previo"]
+    assert control["veredicto"] == "PENDIENTE_REVISION_HUMANA"
+    assert control["veredicto"] != "BLOQUEO_DURO"
+    assert control["contratos_previos_secop"] == 0
+    assert any("no prueba ausencia de experiencia" in alerta for alerta in control["alertas"])
+    assert any("requieren revisión humana" in alerta for alerta in control["alertas"])
+    assert any("no es bloqueo automático" in alerta for alerta in control["alertas"])
+
+
+@pytest.mark.asyncio
+async def test_malformed_success_shaped_external_results_are_pending() -> None:
+    from govtech_api.main import create_app
+
+    proc = _proc("secop_ii:CO1.REQ.7001", notice_uid="CO1.NTC.7001")
+    bidder = {
+        "id": "secop_ii:CO1.REQ.7001:900443322",
+        "platform": "secop_ii",
+        "process_id": "secop_ii:CO1.REQ.7001",
+        "bidder": "PROVEEDOR CON RESPUESTAS INCOMPLETAS",
+        "bidder_document": "900443322",
+        "bidder_document_type": "NIT",
+    }
+    fake = FakeCromaGateway(
+        process_records={"secop_ii:CO1.REQ.7001": proc},
+        bidders_by_process={"CO1.NTC.7001": [bidder]},
+        rues_by_nit={"900443322": {"entity": {"registration_status": "ACTIVA"}}},
+        secop_profiles={"900443322": {"as_contractor": {"contracts": 3}}},
+        secop_sanctions={"900443322": []},
+        pep_by_doc={"900443322": {"exposed_now": False}},
+    )
+    app = create_app(croma_gateway=fake, today=date(2026, 12, 12))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        response = await client.get("/api/emergencia/procesos/secop_ii:CO1.REQ.7001")
+
+    control = response.json()["bidders"][0]["control_previo"]
+    assert control["veredicto"] == "PENDIENTE_REVISION_HUMANA"
+    assert control["estado_fuentes"] == "PENDIENTE_FALLA_FUENTE"
+    resultados = {v["fuente"]: v["resultado"] for v in control["verificaciones"]}
+    assert resultados["RUES"] == "FALLA_FUENTE"
+    assert resultados["SECOP_PERFIL"] == "FALLA_FUENTE"
+    assert resultados["PEP"] == "FALLA_FUENTE"
+    assert all(v["detalle"] is None for v in control["verificaciones"])
 
 
 @pytest.mark.asyncio

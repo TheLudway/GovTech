@@ -40,7 +40,40 @@ también hará falta ese backend.
 | `src/app/croma/croma-auth.interceptor.ts` | Agrega `Authorization` solo a las peticiones `/croma/...`. |
 | `src/app/app.ts` / `app.html` | Campo de llave, filtros, tabla y paginación (Bootstrap). |
 | `proxy.conf.mjs` | Proxy `/croma` → `https://api.croma.run`, con la llave del `.env` como respaldo. |
+| `src/app/emergencias/` | Buscador sobre la API de procesos (`buscador-emergencias.*`, usado en Rubros y topes), vínculo de registros y consulta de emergencias. |
+| `src/app/rubros/catalogo.*` | Catálogo global de rubros (sin dinero), compartido entre emergencias. |
+| `src/app/rubros/rubros.domain.ts` | Reglas de topes por emergencia, en funciones puras para poder moverlas al backend. |
+| `src/app/rubros/rubros.store.ts` | Configuración presupuestal por emergencia: compromisos, rubros asociados, excepción al 100 % y bitácora. |
+| `src/app/rubros/rubros.page.*`, `compromisos-card.ts`, `catalogo-card.ts` | Pantalla de Rubros y topes. |
+| `src/app/datos-iniciales.ts` | Datos de demostración y migración única desde `govtech_rubros_v1`. |
+| `src/app/bitacora/` | Bitácora de solo anexado con cadena SHA-256 (ADR 0002), filtrable por emergencia. |
 
+## Emergencias (vinculadas a la API de procesos)
+
+- La plataforma **no crea** emergencias. En **Rubros y topes**, el Coordinador busca en `GET /api/emergencia/procesos` (API del equipo)
+  por descripción y rango de fechas de publicación, con filtros opcionales de nivel, departamento y solo activos.
+- El nivel (CONFIRMADO, PROBABLE, POR_CONFIRMAR) lo calcula la heurística de la API; no es una confirmación oficial.
+- Al elegir un registro se guarda la estructura del vínculo: **id original de la API**, copia de sus datos (entidad,
+  objeto, enlace a SECOP, clasificación, `as_of`), criterios de búsqueda, nombre, tipo, justificación, quién y cuándo.
+  Queda en la bitácora. Un registro solo se puede vincular una vez.
+- Ese id es la clave de su configuración de Rubros y topes. Al asociar rubros se propone el que sugiere la API.
+- La pantalla **Emergencias** solo consulta lo vinculado. Los registros manuales anteriores (incluida la demostración)
+  se conservan en solo lectura.
+- La API no permite CORS: el navegador llama a `/api/...` y `proxy.conf.mjs` reenvía a `http://10.23.184.77:8000`
+  (se puede cambiar con `GOVTECH_API_URL` en `.env`). Requiere acceso a la red interna.
+## Rubros y topes por emergencia (pieza 2 del reto)
+
+- **Bolsa Total** = suma de compromisos **VERIFICADOS** (simulados). Los PRESENTADOS no suman; los ANULADOS dejan de sumar.
+- **Tope** = Bolsa Total × % máximo, en pesos enteros. **Cupo** = tope − valor asignado.
+- **Estados:** `DENTRO_DEL_TOPE` o `SOBRE_TOPE`. Al llegar al 90 % del tope la barra se pone amarilla.
+- La suma de % no puede pasar de 100 %, salvo **excepción** con justificación y confirmación del Coordinador. La
+  excepción queda en la bitácora de forma permanente y se muestra mientras la suma pase de 100 %.
+- Si la bolsa baja y un rubro queda **SOBRE_TOPE**, se conserva lo asignado, se bloquean los incrementos y se permite
+  reducirlo o subir el % con motivo.
+- Todo cambio exige motivo y queda en la bitácora con el antes y el después.
+- Migración: la primera vez, `govtech_rubros_v1` pasa a la emergencia de demostración. Se ejecuta una sola vez, nunca
+  sobrescribe una configuración existente y no borra la clave anterior.
+- Todo se guarda en `localStorage` del navegador; en producción debe ir al backend.
 ## Pruebas
 
 `npm test -- --watch=false`

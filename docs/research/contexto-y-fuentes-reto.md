@@ -69,11 +69,11 @@ El reto no es un caso ficticio: está basado en la emergencia real del **sismo d
 El enunciado en `RETO.md` señala:
 > *"Verificación de facturas electrónicas ante la DIAN (por CUFE) y consulta de empresas en el RUES: existen como servicios web de consulta, pero no admiten integración automática libre. En el prototipo deben simularse."*
 
-Gracias a **CROMA** (patrocinador del hackathon), **sí existen endpoints REST y herramientas MCP reales y unificados** para consultar **RUES en vivo**, **DIAN Factura Electrónica por CUFE en vivo**, **SECOP I y II unificados**, **Supersociedades**, **Contraloría**, **Procuraduría**, **Policía**, **BDME** y **PEP**.
+Gracias a **CROMA** (patrocinador del hackathon), **existen endpoints REST y herramientas MCP reales y unificados para las 6 piezas del reto**, eliminando incluso la necesidad de consultar portales externos aislados: **Contaduría CHIP**, **SIGEP II**, **Banco de la República (TRM y divisas)**, **GLEIF global (cooperantes internacionales)**, **RUES en vivo**, **DIAN Factura Electrónica por CUFE en vivo**, **SECOP I y II (contratos, procesos abiertos, proponentes/bidders, adiciones, PAA y sanciones)**, **DANE / TerriData (1.122 municipios DIVIPOLA)**, **Supersociedades**, **Contraloría**, **Procuraduría**, **BDME**, **PEP**, **RNDC / RUNT (transporte y manifiestos de carga)**, **INVIMA / ReTHUS** y **COPNIA / CPNAA / Rama Judicial / SAMAI**.
 
-**Arquitectura recomendada (Modo Híbrido Real + Simulado):**
-- Si el NIT o CUFE ingresado corresponde a una empresa o factura real y `CROMA_API_KEY` está configurada, el sistema consulta **CROMA en vivo** y muestra el sello de verificación con fuente oficial y marca de tiempo (`checked_at` / `as_of`).
-- Para los **PDFs y casos sintéticos de la demo** (ej. un proveedor fachada creado hace 5 días o una factura con sobrecosto del sismo), un adaptador de simulación determinista devuelve exactamente el mismo esquema tipado de CROMA. Así cumplimos el requisito de simulación sin fallar en demos offline y sorprendemos al jurado con validación real en vivo.
+**Política de integración y fallas de fuente (alineada con ADR-0004):**
+- Todas las llamadas a CROMA se ejecutan **del lado del servidor** usando `CROMA_API_KEY` (nunca expuesta al navegador) y registran `{ metodo, fuente, fecha, resultadoOriginal }` con sello de tiempo (`as_of` / `checked_at`).
+- Conforme a **ADR-0004**, si una fuente externa falla, expira o no devuelve coincidencia verificable, el estado permanece **`PENDIENTE`** hasta que la fuente responda o el `Coordinador` registre una verificación manual con evidencia oficial; **nunca** se reemplaza silenciosamente una falla real por una aprobación simulada. Los datos sintéticos se reservan exclusivamente para casos de demostración explícitamente etiquetados como tales.
 
 ### Convenciones técnicas de la API de CROMA
 - **Base URL REST:** `https://api.croma.run`
@@ -83,63 +83,72 @@ Gracias a **CROMA** (patrocinador del hackathon), **sí existen endpoints REST y
   - Éxito: `{ "data": { ... } }` (si un documento no tiene registros en la fuente, devuelve HTTP `200` con `"found": false`, lo cual es una respuesta válida, no un error).
   - Error: `{ "error": { "type", "code", "message" } }` (`400 invalid_param`, `401 invalid_api_key`, `429 rate_limited`, `502 <source>_upstream`).
   - Fuentes lentas (ej. Contraloría, DIAN): pueden responder `202` con `status_url` o mantenerse en línea enviando el header `Prefer: wait=30` (sobre MCP siempre esperan en línea automáticamente).
-- **Costos en créditos:** Consultas sobre **Datasets** (SECOP búsquedas, Supersociedades, PEP) cuestan **1 crédito** y responden en milisegundos; consultas **Live** (RUES por NIT, DIAN por CUFE, Contraloría, Procuraduría) cuestan **10 créditos** (el plan gratuito incluye 5.000 créditos/mes).
+- **Costos en créditos:** Consultas sobre **Datasets** (CHIP, SIGEP II, BanRep TRM, GLEIF, SECOP búsquedas, DANE, Supersociedades, INVIMA, RNDC empresas, PEP) cuestan **1 crédito** y responden en milisegundos; consultas **Live** (RUES por NIT, DIAN por CUFE, Contraloría, Procuraduría, RNDC manifiestos/vehículos, Rama Judicial, COPNIA) cuestan **10 créditos** (el plan gratuito incluye 5.000 créditos/mes).
 
-### Catálogo de endpoints de CROMA mapeados a las piezas del reto
+### Catálogo completo de endpoints de CROMA mapeados a las 6 piezas del reto
 
-#### A. Validación integral de Proveedores (Pieza 3)
+#### A. Validación Institucional de Actores y Tasas Oficiales de Cambio (Pieza 1)
 
-| Qué valida en el reto | Endpoint CROMA (`POST https://api.croma.run...`) | Herramienta MCP | Payload mínimo | Campos clave en `data` | Fuente doc |
-|---|---|---|---|---|---|
-| **Existencia legal, antigüedad, renovación, CIIU y representantes legales (RUES)** | `/co/rues/entity-by-nit/v1` | `rues_entity_by_nit` | `{"document_number": "900654922"}` *(NIT sin DV)* | `found`, `entity.name`, `entity.registration_status` (`ACTIVA`/`CANCELADA`), `entity.registration_date` *(detecta empresas creadas tras el sismo)*, `entity.last_renewed_year`, `entity.primary_activity`, `entity.secondary_activity`, `entity.ciiu_3`, `entity.ciiu_4` *(detecta actividad atípica)*, `financials[]`, `related_parties[]` *(representantes legales con `document_number` y `role`)*. | <https://docs.usecroma.com/es/guides/colombia/rues> |
-| **Accionistas / Beneficiarios declarados y composición societaria** | `/co/supersociedades/shareholders/v1` | `supersociedades_shareholders` | `{"document_number": "900249127"}` | `shareholders[]` (`name`, `document_number`, `participation_pct`), `foreign_investors[]`, `subsidiaries[]`, `officers[]`. | <https://docs.usecroma.com/es/guides/colombia/supersociedades> |
-| **Cruce inverso de vinculados (empresas con mismos dueños)** | `/co/supersociedades/ownership-search/v1` | `supersociedades_ownership_search` | `{"party_document_number": "79123456", "party_role": "any"}` | `results[]`: todas las sociedades donde esa cédula/NIT figura como accionista, representante, contador o revisor fiscal. | <https://docs.usecroma.com/es/guides/colombia/supersociedades> |
-| **Insolvencia / Liquidación** | `/co/supersociedades/insolvency-processes-search/v1` | `supersociedades_insolvency_processes_search` | `{"document_number": "900249127", "active_only": true}` | `results[]` (`process`: `REORGANIZACION`, `LIQUIDACION JUDICIAL`, `active`). | <https://docs.usecroma.com/es/guides/colombia/supersociedades> |
-| **Experiencia previa con el Estado (SECOP I + II)** | `/co/secop/profile/v1` | `secop_profile` | `{"document": "900195855"}` | Conteo exacto `as_contractor.contracts` y `largest_contracts[]`. | <https://docs.usecroma.com/es/guides/colombia/secop> |
-| **Multas y sanciones contractuales en SECOP** | `/co/secop/sanctions-search/v1` | `secop_sanctions_search` | `{"provider_document": "900195855"}` | `results[]`: entidad sancionadora, resolución, contrato, valor COP y fecha de firmeza. | <https://docs.usecroma.com/es/guides/colombia/secop> |
-| **Antecedentes disciplinarios e inhabilidades (Procuraduría SIRI)** | `/co/procuraduria/disciplinary-records/v1` | `procuraduria_disciplinary_records` | `{"document_type": "NIT", "document_number": "900195855"}` *(o `"CC"` del rep. legal)* | `has_records` (`false` = limpio), `status`, `records[]` (sanciones e inhabilidades). | <https://docs.usecroma.com/es/guides/colombia/procuraduria> |
-| **Responsabilidad fiscal (Contraloría SIBOR)** | `/co/contraloria/fiscal-records/v1` | `contraloria_fiscal_records` | `{"document_type": "CC", "document_number": "1234567890"}` | `is_fiscal_responsible` (`false` = limpio), `verification_code`, `records[]`. | <https://docs.usecroma.com/es/guides/colombia/contraloria> |
-| **Deudores Morosos del Estado (Contaduría BDME)** | `/co/contaduria/state-delinquent-debtors/v1` | `contaduria_state_delinquent_debtors` | `{"document_number": "900195855"}` | Reportes vigentes de mora con entidades estatales. | <https://docs.usecroma.com/llms.txt> |
-| **Conflicto de interés / Personas Expuestas Políticamente (PEP)** | `/co/funcion-publica-pep/person/v1` | `funcion_publica_pep_person` | `{"document_number": "1234567890"}` | `exposed_now`, `related_to_exposed_now` *(si el representante o socio es cónyuge/pariente de un alcalde, ministro o ordenador del gasto)*, `positions[]`, `related_to[]`. | <https://docs.usecroma.com/es/guides/colombia/funcion-publica-pep> |
+| Qué valida en la Pieza 1 | Endpoint CROMA (`POST https://api.croma.run...`) | `operationId` / MCP (Costo) | Payload mínimo | Campos clave verificados en `data` |
+|---|---|---|---|---|
+| **Entidad pública por NIT exacto (Contaduría CHIP)** | `/co/contaduria-chip/entities-search/v1` | `contaduria_chip_entities_search` *(Dataset · 1 cr)* | `{"tax_id": "891680080"}` | `entities[]`: `entity_code`, `name`, `tax_id`, `tax_id_check_digit`, `department`, `municipality`, `status` (`active`), `sector`, `nature`. |
+| **Perfil institucional estatal, código DANE/CUIN y representante legal (SIGEP II)** | `/co/sigep/entities-search/v1` | `sigep_entities_search` *(Dataset · 1 cr)* | `{"query": "San Jose del Palmar"}` | `results[]`: `nit`, `verification_digit`, `status` (`ACTIVA`), `government_order`, `legal_nature`, `dane_code` (`27660`), `cuin_code`, `legal_representative` *(alcalde/director)*, `email`, coordenadas. |
+| **Verificación de servidores públicos / ordenadores (SIGEP II)** | `/co/sigep/servants-search/v1` | `sigep_servants_search` *(Dataset · 1 cr)* | `{"query": "Nombre", "entity_code": "1041"}` | Directorio oficial de servidores públicos y contratistas vinculados a la entidad estatal. |
+| **Estados contables/presupuestales públicos (CHIP y PAA SECOP)** | `/co/contaduria-chip/statements-search/v1` · `/report-index/v1` · `/co/secop/plans-search/v1` | `contaduria_chip_statements_search` *(1 cr)* · `contaduria_chip_report_index` *(10 cr)* · `secop_plans_search` *(1 cr)* | `{"entity_code": "216027660", "year": 2025}` / `{"query": "Alcaldia", "year": 2026}` | Reportes contables y presupuestales oficiales ante la Contaduría y presupuesto total anunciado en el Plan Anual de Adquisiciones. |
+| **Actor privado, ONG / fundación o fiduciaria (RUES + Supersociedades)** | `/co/rues/entity-by-nit/v1` · `/co/supersociedades/company/v1` · `/financial-statements/v1` | `rues_entity_by_nit` *(10 cr)* · `supersociedades_company` *(1 cr)* · `supersociedades_financial_statements` *(1 cr)* | `{"document_number": "800178148"}` | Existencia legal (`ACTIVA`), antigüedad, renovación, representantes legales en RUES y respaldo patrimonial en estados financieros reportados. |
+| **Cooperante internacional u organización extranjera (GLEIF Global)** | `/global/gleif/entities-search/v1` · `/global/gleif/entity/v1` | `gleif_entities_search` *(Dataset · 1 cr)* · `gleif_entity` *(Dataset · 1 cr)* | `{"query": "Red Cross"}` o `{"lei": "4EDKCQ2ZCBIECQ6VUQ69"}` | Registro mundial LEI (3,4 M de organizaciones): `lei`, `legal_name`, jurisdicción, estado activo y matriz/filiales (`relationships-search`). |
+| **TRM oficial `COP/USD` y tasas oficiales de divisas (`EUR`, +14 monedas — ADR-0006)** | `/co/banrep/series/v1` *(catálogo en `/co/banrep/series-search/v1`)* | `banrep_series` *(Dataset · 1 cr)* | `{"series_code": "1", "from_date": "2026-12-12", "to_date": "2026-12-12"}` | Serie `"1"`: **TRM oficial Superfinanciera (`COP/USD`)** diaria (incluye fines de semana y festivos vigentes). Serie `"30"`: **`COP/EUR` Tasa media** (Res. Externa 1/2018 BanRep), más `GBP`, `CAD`, `CHF`, `JPY`, `CNY`, etc. |
+| **Integridad de representantes / funcionarios (PEP y BDME)** | `/co/funcion-publica-pep/person/v1` · `/co/contaduria/state-delinquent-debtors/v1` | `funcion_publica_pep_person` *(1 cr)* · `contaduria_state_delinquent_debtors` *(Live/Dataset)* | `{"document_number": "1234567890"}` | Condición PEP / familiares expuestos (+ `/declarations-search/v1`) y mora vigente con el Estado en el BDME. |
 
-#### B. Detección de Sobrecostos e Historial en SECOP (Pieza 4)
+#### B. Línea Base Territorial DIVIPOLA y Priorización de Necesidades (Piezas 2 y 4 — 3W/4W)
 
-- **`POST /co/secop/contracts-search/v1`** (MCP: `secop_contracts_search`, 1 crédito):
-  - Busca sobre **SECOP I y SECOP II unificados** con vocabulario normalizado y montos numéricos limpios (`value`, `value_with_additions`, `invoiced_value`, `paid_value`).
-  - Filtros combinables:
-    - `query`: texto libre del bien/servicio (ej. `"kit alimentario"`, `"carrotanque"`, `"carpa alojamiento"`, `"planta potabilizadora"`).
-    - `unspsc_code`: código UNSPSC de categoría (ej. `"V1.80101500"`).
-    - `department`: departamento (ej. `"Chocó"`, `"Antioquia"`).
-    - `modality`: `"Contratación directa"`, `"Licitación pública"`, etc.
-    - `contract_type`: `"Suministros"`, `"Obra"`, `"Prestación de servicios"`.
-    - `from_date` / `to_date` / `year`, `min_value` / `max_value`, `provider_document`, `legal_rep_document`.
-- **`POST /co/secop/contract/v1`** (MCP: `secop_contract`, 10 créditos):
-  - Para un `contract_id` específico (`CO1.PCCNTR.*`), devuelve incluso **`execution_items[]`** con **`unit`, `awarded_quantity`, `received_quantity` y `description`**, además de `additions[]` y `guarantees[]`.
+| Qué aporta | Endpoint CROMA | `operationId` / MCP (Costo) | Payload mínimo | Campos clave |
+|---|---|---|---|---|
+| **Catálogo oficial de los 1.122 municipios DIVIPOLA, población y vivienda** | `/co/dane/census-municipalities/v1` | `dane_census_municipalities` *(Dataset · 1 cr)* | `{"territory_code": "27660"}` o `{"query": "San Jose del Palmar"}` | Código DANE DIVIPOLA de 5 dígitos, población, hogares y déficit habitacional (CNPV DANE). |
+| **Pobreza multidimensional municipal (IPM) e indicadores DNP TerriData** | `/co/dane/municipal-ipm/v1` · `/co/terridata/series/v1` | `dane_municipal_ipm` *(1 cr)* · `terridata_series` *(1 cr)* | `{"territory_code": "27660"}` | Incidencia de pobreza multidimensional (total, cabecera, centros poblados/rural disperso) y series sectoriales de agua, salud y vivienda para validar prioridades del PAE. |
 
-#### C. Verificación de Factura Electrónica ante la DIAN por CUFE (Pieza 5)
+#### C. Validación Integral de Proveedores, Idoneidad Profesional y Litigios (Pieza 3)
 
-- **`POST /co/dian/electronic-document/v1`** (MCP: `dian_electronic_document`, 10 créditos):
-  - *No requiere sesión ni correo del contribuyente*: consulta directamente el registro público de la DIAN.
-  - **Payload:**
-    ```json
-    {
-      "cufe": "0123456789abcdef...",
-      "document_number": "900123456",
-      "include_pdf": false
-    }
-    ```
-    *(donde `document_number` es el NIT sin dígito de verificación del emisor o del receptor).*
-  - **Respuesta (`data`):**
-    - `found`: `true` si el CUFE existe en la DIAN y el NIT coincide con emisor o receptor.
-    - `document_type`: ej. `"Factura electrónica"`.
-    - `issuer`: `{ "nit", "name" }` — permite verificar automáticamente que quien factura es el **mismo proveedor validado** de la asignación.
-    - `recipient`: `{ "nit", "name" }` — permite verificar que le facturó al **actor correcto**.
-    - `total` y `taxes`: valor total e impuestos registrados oficialmente en la DIAN (en pesos enteros) — impide alterar el PDF para cobrar un monto distinto al reportado a la DIAN.
-    - `validations[]`: veredictos oficiales de la DIAN.
-    - `events[]`: eventos RADIAN registrados sobre la factura, incluyendo códigos clave:
-      - `030`: Acuse de recibo de la Factura Electrónica de Venta.
-      - `032`: **Recibo del bien o prestación del servicio** (conecta jurídicamente con el recibido de la Pieza 5).
-      - `033`: Aceptación expresa.
+| Qué valida en el reto | Endpoint CROMA (`POST https://api.croma.run...`) | `operationId` / MCP (Costo) | Payload mínimo | Campos clave en `data` |
+|---|---|---|---|---|
+| **Existencia legal, antigüedad, renovación, CIIU y representantes legales (RUES)** | `/co/rues/entity-by-nit/v1` | `rues_entity_by_nit` *(Live · 10 cr)* | `{"document_number": "900654922"}` *(NIT sin DV)* | `found`, `entity.name`, `entity.registration_status` (`ACTIVA`/`CANCELADA`), `entity.registration_date` *(detecta empresas creadas tras el sismo)*, `entity.last_renewed_year`, `entity.primary_activity`, `entity.secondary_activity`, `entity.ciiu_3`, `entity.ciiu_4` *(detecta actividad atípica)*, `financials[]`, `related_parties[]`. |
+| **Accionistas / Beneficiarios declarados y composición societaria** | `/co/supersociedades/shareholders/v1` | `supersociedades_shareholders` *(Dataset · 1 cr)* | `{"document_number": "900249127"}` | `shareholders[]` (`name`, `document_number`, `participation_pct`), `foreign_investors[]`, `subsidiaries[]`, `officers[]`. |
+| **Cruce inverso de vinculados (empresas con mismos dueños / colusión)** | `/co/supersociedades/ownership-search/v1` | `supersociedades_ownership_search` *(Dataset · 1 cr)* | `{"party_document_number": "79123456", "party_role": "any"}` | `results[]`: todas las sociedades donde esa cédula/NIT figura como accionista, representante, contador o revisor fiscal. |
+| **Insolvencia / Liquidación** | `/co/supersociedades/insolvency-processes-search/v1` | `supersociedades_insolvency_processes_search` *(Dataset · 1 cr)* | `{"document_number": "900249127", "active_only": true}` | `results[]` (`process`: `REORGANIZACION`, `LIQUIDACION JUDICIAL`, `active`). |
+| **Registro de proveedores y experiencia previa en SECOP I + II** | `/co/secop/profile/v1` · `/co/secop/suppliers-search/v1` | `secop_profile` *(1 cr)* · `secop_suppliers_search` *(1 cr)* | `{"document": "900195855"}` | Conteo exacto `as_contractor.contracts`, `largest_contracts[]`, cuenta activa en SECOP II y categorías UNSPSC. |
+| **Multas y sanciones contractuales en SECOP** | `/co/secop/sanctions-search/v1` | `secop_sanctions_search` *(Dataset · 1 cr)* | `{"provider_document": "900195855"}` | `results[]`: entidad sancionadora, resolución, contrato, valor COP y fecha de firmeza. |
+| **Antecedentes disciplinarios e inhabilidades (Procuraduría SIRI)** | `/co/procuraduria/disciplinary-records/v1` | `procuraduria_disciplinary_records` *(Live · 10 cr)* | `{"document_type": "NIT", "document_number": "900195855"}` | `has_records` (`false` = limpio), `status`, `records[]` (sanciones e inhabilidades). |
+| **Responsabilidad fiscal (Contraloría SIBOR)** | `/co/contraloria/fiscal-records/v1` | `contraloria_fiscal_records` *(Live · 10 cr)* | `{"document_type": "CC", "document_number": "1234567890"}` | `is_fiscal_responsible` (`false` = limpio), `verification_code`, `records[]`. |
+| **Deudores Morosos del Estado (Contaduría BDME)** | `/co/contaduria/state-delinquent-debtors/v1` | `contaduria_state_delinquent_debtors` | `{"document_number": "900195855"}` | Reportes vigentes de mora con entidades estatales. |
+| **Conflicto de interés / Personas Expuestas Políticamente (PEP)** | `/co/funcion-publica-pep/person/v1` | `funcion_publica_pep_person` *(Dataset · 1 cr)* | `{"document_number": "1234567890"}` | `exposed_now`, `related_to_exposed_now`, `positions[]`, `related_to[]`. |
+| **Litigios judiciales y contencioso-administrativos activos** | `/co/rama-judicial/cases-by-document/v1` · `/co/samai/processes/v1` | `rama_judicial_cases_by_document` *(10 cr)* · `samai_processes` *(10 cr)* | `{"document_number": "900195855"}` / `{"query": "900195855"}` | Procesos judiciales ordinarios y demandas administrativas ante Consejo de Estado / Tribunales. |
+| **Idoneidad profesional sectorial (Ingeniería, Arquitectura, Salud, Contaduría)** | `/co/copnia/professional/v1` · `/co/cpnaa/professional/v1` · `/co/rethus/health-professional/v1` · `/co/jcc/accountant/v1` | `copnia_professional` · `cpnaa_professional` · `rethus_health_professional` · `jcc_accountant` | `{"document_number": "79123456"}` | Matrícula profesional vigente y ausencia de sanciones para interventores, ingenieros de obra, arquitectos, personal médico y contadores. |
+
+#### D. Procesos Abiertos, Proponentes (Bidders), Sobrecostos y Adiciones en SECOP (Pieza 4)
+
+- **`POST /co/secop/processes-search/v1`** (`secop_processes_search`, **1 crédito** Dataset):
+  - Consulta todos los procesos de SECOP I y II. Para **convocatorias abiertas**, filtrar `platform: "secop_ii"`, `status: "Publicado"` (o `"Convocado"` en SECOP I), modalidad competitiva (`"Licitación pública"`, `"Selección abreviada"`, `"Mínima cuantía"`) y verificar en la respuesta `opening_status === "Abierto"` y `bid_deadline >= fecha_actual`. Para procesos con ofertas ya abiertas pero aún no adjudicados, filtrar `status: "Evaluación"`.
+- **`POST /co/secop/bidders-search/v1`** (`secop_bidders_search`, **1 crédito** Dataset):
+  - Devuelve **todos los proponentes (ganadores y perdedores)** que presentaron oferta en un proceso (`process_id`: acepta `CO1.NTC.*`, `CO1.BDOS.*`, `secop_ii:CO1.REQ.*` o número de referencia) o todos los procesos en los que ha licitado un NIT (`bidder_document`). *(Nota verificada en vivo: mientras `bid_deadline` sigue en el futuro, las ofertas están selladas; al pasar a `"Evaluación"` o vencer el cierre, expone los NIT de todos los oferentes, permitiendo cruzarlos contra Supersociedades/PEP/SIRI/SIBOR antes de adjudicar).*
+- **`POST /co/secop/contracts-search/v1`** (`secop_contracts_search`, **1 crédito** Dataset) y **`POST /co/secop/contract/v1`** (`secop_contract`, **10 créditos** Live):
+  - Referencia histórica unificada SECOP I + II (`value`, `value_with_additions`, `invoiced_value`, `paid_value`, filtros por `query`, `unspsc_code`, `department`, `modality`, `contract_type`, `provider_document`, `legal_rep_document`) y detalle en vivo de ítems entregados (`execution_items[]`: `unit`, `awarded_quantity`, `received_quantity`).
+- **`POST /co/secop/awards-search/v1`** (`secop_awards_search`, **1 crédito**) y **`POST /co/secop/modifications-search/v1`** (`secop_modifications_search`, **1 crédito**):
+  - Adjudicaciones por proveedor y búsqueda de **adiciones y prórrogas post-firma** (`added_value`, `added_days`) para detectar contratos inflados después de adjudicados.
+- **`POST /co/secop/documents/v1`** y **`/document/v1`** (Live 10 créditos):
+  - Lista y extrae el texto de pliegos, estudios previos, actas y adendas publicados en un proceso de SECOP II.
+
+#### E. Verificación de Facturas DIAN, Transporte de Carga (Anti-Carrotanques) e Insumos INVIMA (Piezas 5 y 6)
+
+- **`POST /co/dian/electronic-document/v1`** (`dian_electronic_document`, **10 créditos** Live):
+  - Consulta directamente el registro público de la DIAN por `cufe` + `document_number` (NIT sin DV de emisor o receptor) sin requerir sesión del contribuyente.
+  - Devuelve `found`, `document_type`, `issuer` (`{ nit, name }`), `recipient` (`{ nit, name }`), `total`, `taxes`, `validations[]` y `events[]` RADIAN (`030` Acuse de recibo, `032` **Recibo del bien o prestación del servicio**, `033` Aceptación expresa).
+- **Control físico de transporte y entrega en terreno (`RNDC` Ministerio de Transporte + `RUNT`):**
+  - **`POST /co/rndc/transport-company/v1`** (`rndc_transport_company`, **1 crédito** Dataset): verifica por `nit` si el transportador de carga está habilitado y activo.
+  - **`POST /co/rndc/vehicle/v1`** y **`POST /co/rndc/manifests/v1`** (**10 créditos** Live, por `plate`) + **`POST /co/runt/vehicle-history-by-plate/v1`**: verifican la existencia real del camión/carrotanque y los **manifiestos electrónicos de carga** despachados hacia el municipio de la emergencia antes de dar por buena una entrega logística.
+- **Control sanitario de medicamentos e insumos médicos (`INVIMA`):**
+  - **`POST /co/invima/registrations-search/v1`** (`invima_registrations_search`, **1 crédito** Dataset) y **`POST /co/invima/medicines-search/v1`** (`invima_medicines_search`, **1 crédito** Dataset): validan que medicamentos, dispositivos médicos o alimentos facturados en el Rubro de Salud tengan registro sanitario / código CUM vigente.
+- **Monitoreo continuo (`POST /monitors`):**
+  - Permite programar vigilancias automáticas en CROMA sobre sanciones, procesos o reportes nuevos de los actores y proveedores inscritos.
 
 ---
 

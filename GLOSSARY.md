@@ -22,6 +22,10 @@ _Avoid_: Administrador, superusuario, dueño
 Organización pública (obligatoria), patrimonio autónomo (como el Fondo Milagro), empresa privada, ONG o cooperante internacional (voluntarios) que compromete y ejecuta recursos propios o administrados dentro de la Emergencia.
 _Avoid_: Entidad, cliente, aportante, cuenta
 
+**Régimen Contractual Aplicable**:
+Conjunto de normas que rige una operación concreta según el Actor, el origen de los recursos, el objeto y la modalidad de contratación; determina qué verificaciones de Proveedor son legalmente obligatorias. Si no puede establecerse con certeza, la operación requiere Revisión Humana antes de concluir su validación legal.
+_Avoid_: Régimen único de la Emergencia, lista universal de requisitos
+
 **Compromiso Presupuestal**:
 Respaldo financiero acreditado mediante documento soporte (CDP, certificación fiduciaria o acta/convenio de donación), registrado por un Actor y aprobado por un usuario autorizado distinto de quien lo cargó; solo entonces acredita saldo e incrementa la Bolsa Total. Si está expresado en moneda extranjera, conserva ese monto original y un equivalente verificado en COP con su tasa, fuente y fecha.
 _Avoid_: Depósito, recarga, transferencia
@@ -61,15 +65,20 @@ _Avoid_: Sobregiro, déficit
 ### Proveedores y Control Previo
 
 **Proveedor**:
-Persona natural o jurídica inscrita para ofrecer bienes o servicios durante la Emergencia, por iniciativa propia o invitación de un Actor, y cuya habilitación depende de su validación y confirmación de los datos aportados.
+Persona natural o jurídica inscrita para ofrecer bienes o servicios durante la Emergencia, por iniciativa propia o invitación de un Actor; su uso en una Asignación depende de la Validación de Proveedor para ese gasto y de la confirmación de los datos aportados.
 _Avoid_: Contratista, vendedor, tercero, beneficiario
 
+**Validación de Proveedor**:
+Evaluación documentada que determina si un Proveedor es apto para un gasto específico de la Emergencia, verificando su identidad y existencia legal, RUT, beneficiarios finales, experiencia, antecedentes y pertinencia para los bienes o servicios propuestos. No es una certificación universal ni aprueba por sí sola la Asignación; la evidencia se reutiliza solo mientras siga vigente y se actualiza ante vencimientos o cambios relevantes.
+_Avoid_: Certificación universal, aprobación de la compra
+
 **Estado de Validación**:
-Resultado de la revisión de un Proveedor: `VALIDADO`, `VALIDADO CON TOPE REDUCIDO`, `PENDIENTE DE REVISIÓN HUMANA` o `RECHAZADO`.
+Resultado de evaluar un Proveedor para un gasto específico: `VALIDADO` (sin restricciones pendientes), `VALIDADO CON TOPE REDUCIDO` (elegible dentro de su Tope Individual), `PENDIENTE DE REVISIÓN HUMANA` (no asignable hasta resolver evidencia o señales inciertas) o `RECHAZADO` (inhabilidad legal aplicable y verificada o falsedad documental confirmada, que bloquea nuevas asignaciones al Proveedor durante la Emergencia hasta corregirse).
+Ningún Estado de Validación sustituye los controles propios de la Asignación ni autoriza el giro.
 _Avoid_: Semáforo, puntaje de riesgo
 
 **Revisión Humana**:
-Evaluación documentada del Coordinador sobre un Proveedor o una operación que la revisión automática no puede resolver con certeza; termina en una decisión motivada de aprobación o rechazo.
+Evaluación documentada del Coordinador sobre señales contextuales o evidencia que la revisión automática no puede resolver, vinculada al Proveedor y gasto evaluados. Termina en una decisión motivada de aprobación o rechazo; una fuente sin respuesta no se aprueba sin evidencia oficial verificada manualmente.
 _Avoid_: Aprobación automática, revisión informal
 
 **Inscripción Tardía**:
@@ -77,20 +86,24 @@ Registro de un Proveedor realizado después de declarada la Emergencia (por ejem
 _Avoid_: Inscripción extemporánea, registro irregular
 
 **Tope Individual**:
-Monto máximo acumulado o por operación que un Proveedor validado tiene permitido recibir en Asignaciones, determinado por su antigüedad, trayectoria verificada y momento de inscripción.
+Monto acumulado máximo de Asignaciones activas a favor de un Proveedor durante una Emergencia. Se calcula mediante reglas explícitas, auditables y basadas en evidencia objetiva, como la inscripción tardía y la trayectoria verificada.
 _Avoid_: Cupo del rubro, capacidad residual
 
 **Proveedor Atípico**:
-Proveedor cuya fecha reciente de constitución o cuyos códigos de actividad económica (CIIU) no guardan coherencia con los bienes, obras o servicios que se le pretenden asignar, o que presenta vínculos de conflicto de interés.
+Proveedor con señales contextuales de riesgo —como constitución reciente, incompatibilidad entre su actividad económica (CIIU) y lo propuesto, o posibles conflictos de interés— que requieren revisión para ese gasto, pero no prueban por sí solas una ilegalidad ni justifican rechazo automático.
 _Avoid_: Proveedor ilegal, empresa fantasma
 
 **Bloqueo Duro**:
-Regla vinculante de control previo que impide de forma absoluta crear una Asignación o emitir una Autorización de Giro ante una violación legal, aritmética, de cupo o de autenticidad documental.
+Regla vinculante de control previo que impide crear una Asignación o emitir una Autorización de Giro ante una violación legal aplicable y verificada, aritmética, de cupo o de autenticidad documental; no admite excepciones.
 _Avoid_: Advertencia, alerta informativa
 
 **Alerta Preventiva**:
-Freno de control previo ante anomalías contextuales (como posible sobrecosto frente a históricos de SECOP o posible duplicidad territorial en el mismo municipio) que detiene la operación hasta registrar una justificación auditable o aprobación de excepción.
+Freno de control previo, limitado a una operación, ante anomalías contextuales (como posible sobrecosto, posible duplicidad de factura o duplicidad territorial) que la detiene hasta registrar una justificación auditable o una excepción aprobada por el Actor autorizado y el Coordinador. No convierte por sí sola al Proveedor en rechazado.
 _Avoid_: Error fatal, notificación pasiva
+
+**Duplicidad Confirmada de Factura**:
+Reutilización confirmada del mismo CUFE o documento tributario ya aplicado a otra operación, que bloquea la nueva operación sin implicar por sí sola el rechazo del Proveedor.
+_Avoid_: Posible duplicidad, similitud de factura
 
 **Posible Duplicidad Territorial**:
 Coincidencia entre Asignaciones activas de distintos Actores para una necesidad equivalente en el mismo municipio y en periodos de entrega que se solapan; genera una Alerta Preventiva, no un rechazo automático.
@@ -111,7 +124,7 @@ Cierre auditable de una Asignación que no continuará, liberando solo el monto 
 _Avoid_: Borrado, reversión histórica
 
 **Verificación Externa**:
-Consulta a una fuente oficial para confirmar un dato (por ejemplo, empresa en RUES o Factura ante la DIAN), realizada automáticamente mediante integración o manualmente por un Coordinador con evidencia registrada; si la fuente no está disponible ni hay evidencia manual, el resultado queda pendiente y no se reemplaza por una simulación.
+Consulta registrada a una fuente externa —como una integración de CROMA o una fuente oficial— para confirmar un dato, conservando método, fuente, fecha y resultado. Si la fuente falla, el dato queda pendiente hasta una consulta exitosa o una verificación manual documentada con evidencia oficial; nunca se reemplaza por una simulación ni se considera aprobado por defecto.
 _Avoid_: Dato estimado, simulación no identificada
 
 **Documento Protegido**:

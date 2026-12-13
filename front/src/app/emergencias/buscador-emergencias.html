@@ -1,0 +1,223 @@
+<!-- Buscador sobre la API de procesos -->
+@if (store.puedeEditar()) {
+  <section class="card mb-4">
+    <div class="card-body">
+      <h2 class="h6 mb-1"><i class="bi bi-search"></i> Buscar emergencia en la API de procesos</h2>
+      <p class="small text-body-secondary mb-3">Busca por descripción y fechas, elige un registro y vincúlalo: a ese registro se le configuran los rubros y topes.</p>
+      <form [formGroup]="filtros" (ngSubmit)="buscar()" class="row g-3 align-items-end" novalidate>
+        <div class="col-12 col-lg-4">
+          <label class="form-label" for="b-texto">Descripción de la emergencia</label>
+          <input id="b-texto" class="form-control" formControlName="texto" placeholder="Ej. inundación, sismo, calamidad pública" />
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="b-desde">Publicado desde</label>
+          <input id="b-desde" type="date" class="form-control" formControlName="fechaDesde" />
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="b-hasta">Publicado hasta</label>
+          <input id="b-hasta" type="date" class="form-control" formControlName="fechaHasta" />
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="b-nivel">Nivel</label>
+          <select id="b-nivel" class="form-select" formControlName="nivel">
+            <option value="">Todos</option>
+            @for (n of niveles; track n) {
+              <option [value]="n">{{ NIVELES[n].texto }}</option>
+            }
+          </select>
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="b-dep">Departamento</label>
+          <input id="b-dep" class="form-control" formControlName="departamento" placeholder="Opcional" />
+        </div>
+        <div class="col-6 col-lg-2">
+          <label class="form-label" for="b-limit">Máximo de resultados</label>
+          <input id="b-limit" type="number" min="1" max="100" class="form-control" formControlName="limit" />
+        </div>
+        <div class="col-6 col-lg-3">
+          <div class="form-check">
+            <input id="b-activos" type="checkbox" class="form-check-input" formControlName="soloActivos" />
+            <label class="form-check-label" for="b-activos">Solo procesos activos</label>
+          </div>
+        </div>
+        <div class="col-12 col-lg-3 ms-lg-auto d-flex gap-2">
+          @if (resultado()) {
+            <button type="button" class="btn btn-light" (click)="limpiar()">Limpiar</button>
+          }
+          <button type="submit" class="btn btn-primary flex-grow-1" [disabled]="buscando()">
+            @if (buscando()) {
+              <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+            }
+            Buscar
+          </button>
+        </div>
+      </form>
+      @if (intentoBuscar() && erroresFiltros().length) {
+        <ul class="lista-errores mt-3 mb-0">
+          @for (er of erroresFiltros(); track er) {
+            <li><i class="bi bi-x-circle-fill"></i> {{ er }}</li>
+          }
+        </ul>
+      }
+    </div>
+  </section>
+
+  @if (errorBusqueda(); as eb) {
+    <div class="alert alert-danger" role="alert">{{ eb }}</div>
+  }
+
+  @if (resultado(); as r) {
+    <section class="card mb-4">
+      <div class="card-header d-flex flex-wrap align-items-center gap-2 py-3">
+        <h2 class="h6 mb-0 me-auto">{{ r.resumen.total_procesos }} registros encontrados</h2>
+        <span class="badge rounded-pill {{ NIVELES.CONFIRMADO.clase }}">{{ r.resumen.confirmados }} confirmados</span>
+        <span class="badge rounded-pill {{ NIVELES.PROBABLE.clase }}">{{ r.resumen.probables }} probables</span>
+        <span class="badge rounded-pill {{ NIVELES.POR_CONFIRMAR.clase }}">{{ r.resumen.por_confirmar }} por confirmar</span>
+        <span class="small text-body-secondary">Monto estimado $ {{ r.resumen.monto_estimado_total_cop | number: '1.0-0' }}</span>
+      </div>
+      <div class="px-3 pt-3 small text-body-secondary">
+        <i class="bi bi-exclamation-circle"></i>
+        El nivel lo calcula la heurística de la API; no es una confirmación oficial. "Por confirmar" con puntaje 0 significa
+        que coincide con el texto buscado pero no tiene señales de emergencia.
+        @if (r.as_of) { Datos al {{ r.as_of | date: 'medium' }}. }
+      </div>
+      <div class="table-responsive">
+        <table class="table align-middle mb-0 tabla-rubros">
+          <thead>
+            <tr>
+              <th>Publicado</th>
+              <th>Entidad</th>
+              <th style="min-width: 280px">Objeto</th>
+              <th class="text-end">Valor base</th>
+              <th>Nivel</th>
+              <th>Rubro sugerido</th>
+              <th class="text-end">Acción</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (p of r.items; track p.id) {
+              @let vinculada = store.vinculada(p.id);
+              <tr>
+                <td class="text-nowrap small">{{ p.fecha_publicacion | date: 'mediumDate' }}</td>
+                <td class="small">
+                  <div class="fw-semibold">{{ p.entidad.nombre }}</div>
+                  <div class="text-body-secondary">{{ p.entidad.municipio }}{{ p.entidad.municipio && p.entidad.departamento ? ', ' : '' }}{{ p.entidad.departamento }}</div>
+                </td>
+                <td class="small">
+                  <div>{{ p.objeto }}</div>
+                  <div class="text-body-secondary">{{ p.modalidad }} · {{ p.estado_proceso }} · <code>{{ p.id }}</code></div>
+                  <button type="button" class="btn btn-link btn-sm p-0" (click)="alternar(p.id)">
+                    {{ expandido() === p.id ? 'Ocultar detalle' : 'Ver descripción y evidencias' }}
+                  </button>
+                  @if (expandido() === p.id) {
+                    <div class="detalle-registro mt-2">
+                      <p class="mb-2">{{ p.descripcion }}</p>
+                      <ul class="mb-0">
+                        @for (ev of p.clasificacion_emergencia.evidencias; track ev) {
+                          <li>{{ ev }}</li>
+                        } @empty {
+                          <li class="text-body-secondary">Sin evidencias de emergencia.</li>
+                        }
+                      </ul>
+                    </div>
+                  }
+                </td>
+                <td class="text-end text-nowrap small">$ {{ p.valor_base_cop | number: '1.0-0' }}</td>
+                <td>
+                  <span class="badge rounded-pill {{ NIVELES[p.clasificacion_emergencia.nivel].clase }}">{{ NIVELES[p.clasificacion_emergencia.nivel].texto }}</span>
+                  <div class="small text-body-secondary">Puntaje {{ p.clasificacion_emergencia.puntaje }}</div>
+                </td>
+                <td class="small"><code>{{ p.clasificacion_emergencia.rubro_sugerido.id }}</code><div class="text-body-secondary">{{ p.clasificacion_emergencia.rubro_sugerido.nombre }}</div></td>
+                <td class="text-end text-nowrap">
+                  @if (p.url_secop) {
+                    <a [href]="p.url_secop" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-light" title="Ver en SECOP" [attr.aria-label]="'Ver ' + p.id + ' en SECOP'"><i class="bi bi-box-arrow-up-right"></i></a>
+                  }
+                  @if (vinculada) {
+                    <button type="button" class="btn btn-sm btn-outline-success ms-1" (click)="usarVinculada(vinculada)" [attr.aria-label]="'Usar ' + p.id">
+                      <i class="bi bi-check2"></i> Vinculado · usar
+                    </button>
+                  } @else {
+                    <button type="button" class="btn btn-sm btn-primary ms-1" (click)="abrirVincular(p)" [attr.aria-label]="'Vincular ' + p.id">
+                      <i class="bi bi-link-45deg"></i> Vincular y configurar rubros
+                    </button>
+                  }
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="text-center text-body-secondary py-4">Sin registros para esos criterios.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+}
+
+<!-- Vincular registro -->
+@if (elegido(); as p) {
+  <div class="modal d-block" tabindex="-1" role="dialog" aria-modal="true" (click)="cerrar()">
+    <div class="modal-dialog modal-dialog-centered modal-lg" (click)="$event.stopPropagation()">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title h5">Vincular registro de la API</h2>
+          <button type="button" class="btn-close" aria-label="Cerrar" (click)="cerrar()"></button>
+        </div>
+        <form [formGroup]="formVincular" (ngSubmit)="vincular()">
+          <div class="modal-body">
+            <div class="soporte-meta mb-3 small">
+              <div><code>{{ p.id }}</code> · {{ p.entidad.nombre }}</div>
+              <div class="mt-1">{{ p.descripcion || p.objeto }}</div>
+              <div class="text-body-secondary mt-1">
+                {{ NIVELES[p.clasificacion_emergencia.nivel].texto }} (puntaje {{ p.clasificacion_emergencia.puntaje }}) ·
+                rubro sugerido {{ p.clasificacion_emergencia.rubro_sugerido.id }}
+              </div>
+            </div>
+            <div class="row g-3">
+              <div class="col-12 col-md-8">
+                <label class="form-label" for="v-nombre">Nombre de la emergencia de trabajo</label>
+                <input id="v-nombre" class="form-control" formControlName="nombre" />
+              </div>
+              <div class="col-12 col-md-4">
+                <label class="form-label" for="v-tipo">Tipo</label>
+                <select id="v-tipo" class="form-select" formControlName="tipo">
+                  @for (t of tipos; track t) {
+                    <option [value]="t">{{ TIPOS_EMERGENCIA[t].nombre }}</option>
+                  }
+                </select>
+              </div>
+              <div class="col-12">
+                <label class="form-label" for="v-just">Justificación de la asociación</label>
+                <textarea id="v-just" class="form-control" rows="2" formControlName="justificacion"
+                  placeholder="Ej. Proceso de mitigación por inundación en Dosquebradas en el marco del PAE municipal"></textarea>
+              </div>
+            </div>
+            <p class="form-text mt-2 mb-0">
+              Se guarda una copia del registro con su id original, el enlace a SECOP y los criterios de búsqueda.
+              Queda en la bitácora.
+            </p>
+            @if (erroresVincular().length) {
+              <ul class="lista-errores mt-3 mb-0">
+                @for (er of erroresVincular(); track er) {
+                  <li><i class="bi bi-x-circle-fill"></i> {{ er }}</li>
+                }
+              </ul>
+            }
+            @if (errorGuardar(); as eg) {
+              <div class="alert alert-danger mt-3 mb-0" role="alert">{{ eg }}</div>
+            }
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-light" (click)="cerrar()" [disabled]="guardando()">Cancelar</button>
+            <button type="submit" class="btn btn-primary" [disabled]="guardando() || erroresVincular().length > 0">
+              @if (guardando()) {
+                <span class="spinner-border spinner-border-sm me-1" aria-hidden="true"></span>
+              }
+              Vincular y configurar rubros
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+  <div class="modal-backdrop show"></div>
+}
