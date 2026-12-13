@@ -1,9 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Annotated
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Path, status
 
 from govtech_api.bitacora import BitacoraEntradaDTO
 from govtech_api.control_previo import ControlPrevioService
@@ -19,6 +20,34 @@ from govtech_api.control_previo_schemas import (
     ValidacionProveedorDTO,
     VerificarLegalRequest,
 )
+
+
+def requerir_coordinador(
+    x_usuario_rol: Annotated[
+        Literal["COORDINADOR", "ACTOR", "AUDITOR"],
+        Header(
+            description=(
+                "Rol del usuario que invoca la operación exclusiva del Coordinador "
+                "(COORDINADOR, ACTOR o AUDITOR)."
+            ),
+        ),
+    ] = "COORDINADOR",
+) -> None:
+    if x_usuario_rol != "COORDINADOR":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Solo el rol COORDINADOR puede ejecutar esta operación.",
+        )
+
+
+@contextmanager
+def _ejecutar_servicio() -> Iterator[None]:
+    try:
+        yield
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 def create_control_previo_router(
@@ -42,6 +71,7 @@ def create_control_previo_router(
     @router.post(
         "/validaciones/{validacion_id}/resolver-regimen",
         response_model=ValidacionProveedorDTO,
+        dependencies=[Depends(requerir_coordinador)],
         summary="Resolver régimen contractual pendiente o contradictorio mediante Revisión Humana",
     )
     def resolver_regimen(
@@ -49,12 +79,8 @@ def create_control_previo_router(
         req: ResolverRegimenRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             return service.resolver_regimen_humano(validacion_id, req)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.post(
         "/validaciones/{validacion_id}/verificar-legal",
@@ -66,25 +92,20 @@ def create_control_previo_router(
         req: VerificarLegalRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             return await service.verificar_identidad_y_requisitos_legales(validacion_id, req)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.post(
         "/politicas-tope",
         response_model=PoliticaTopeIndividualDTO,
         status_code=status.HTTP_201_CREATED,
+        dependencies=[Depends(requerir_coordinador)],
         summary="Registrar una versión prospectiva de política de Tope Individual y umbrales",
     )
     def registrar_politica_tope(req: CrearPoliticaTopeRequest) -> PoliticaTopeIndividualDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             return service.registrar_politica_tope(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.get(
         "/politicas-tope",
@@ -105,10 +126,8 @@ def create_control_previo_router(
         req: RegistrarAsignacionProveedorRequest,
     ) -> AsignacionAcumuladaResponseDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             acumulado = service.registrar_asignacion_acumulada_emergencia(req)
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
         return AsignacionAcumuladaResponseDTO(
             emergencia_id=req.emergencia_id.strip(),
             proveedor_documento=req.proveedor_documento,
@@ -125,16 +144,13 @@ def create_control_previo_router(
         req: EvaluarTrayectoriaRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             return await service.evaluar_trayectoria_y_senales(validacion_id, req)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.post(
         "/validaciones/{validacion_id}/resolver-revision-humana",
         response_model=ValidacionProveedorDTO,
+        dependencies=[Depends(requerir_coordinador)],
         summary="Resolver Revisión Humana sobre trayectoria o señales contextuales de riesgo",
     )
     def resolver_revision_humana(
@@ -142,12 +158,8 @@ def create_control_previo_router(
         req: ResolverRevisionHumanaRequest,
     ) -> ValidacionProveedorDTO:
         service = resolve_service()
-        try:
+        with _ejecutar_servicio():
             return service.resolver_revision_humana(validacion_id, req)
-        except KeyError as exc:
-            raise HTTPException(status_code=404, detail=str(exc)) from exc
-        except ValueError as exc:
-            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
     @router.get(
         "/validaciones/{validacion_id}",

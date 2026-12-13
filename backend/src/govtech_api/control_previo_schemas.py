@@ -160,30 +160,25 @@ class VerificarLegalRequest(BaseModel):
     responsable: str = "Sistema / Control Previo"
 
 
-class PoliticaTopeIndividualDTO(BaseModel):
+class _PoliticaTopeBase(BaseModel):
+    """Campos compartidos de una política versionada y prospectiva de Tope Individual."""
+
+    version: str
+    vigente_desde: str
+    umbral_antiguedad_dias: int = Field(ge=0)
+    minimo_contratos_acreditados: int = Field(ge=0)
+    tope_inscripcion_tardia_cop: int = Field(gt=0)
+    tope_trayectoria_limitada_cop: int = Field(gt=0)
+    responsable: str
+    motivo: str
+
+
+class PoliticaTopeIndividualDTO(_PoliticaTopeBase):
     """Política explícita, versionada y prospectiva para antigüedad, trayectoria y Tope Individual."""
 
-    version: str
-    vigente_desde: str
-    umbral_antiguedad_dias: int = Field(ge=0)
-    minimo_contratos_acreditados: int = Field(ge=0)
-    tope_inscripcion_tardia_cop: int = Field(gt=0)
-    tope_trayectoria_limitada_cop: int = Field(gt=0)
-    responsable: str
-    motivo: str
 
-
-class CrearPoliticaTopeRequest(BaseModel):
+class CrearPoliticaTopeRequest(_PoliticaTopeBase):
     """Solicitud para registrar una nueva versión prospectiva de política de Tope Individual."""
-
-    version: str
-    vigente_desde: str
-    umbral_antiguedad_dias: int = Field(ge=0)
-    minimo_contratos_acreditados: int = Field(ge=0)
-    tope_inscripcion_tardia_cop: int = Field(gt=0)
-    tope_trayectoria_limitada_cop: int = Field(gt=0)
-    responsable: str
-    motivo: str
 
 
 class EvidenciaExperienciaAlternativaDTO(BaseModel):

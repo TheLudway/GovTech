@@ -124,6 +124,31 @@ def _es_bloqueo_duro_inhabilidad(hallazgo: InhabilidadLegalInputDTO) -> bool:
     )
 
 
+def _registrar_falla_fuente_trayectoria(
+    *,
+    fuente: str,
+    motivo: str,
+    identificador_minimizado: str,
+    fecha_hoy: str,
+    exc: BaseException,
+    motivos_pendientes: list[str],
+    consultas_nuevas: list[RegistroConsultaLegalDTO],
+) -> bool:
+    _append_unique(motivos_pendientes, motivo)
+    consultas_nuevas.append(
+        RegistroConsultaLegalDTO(
+            fuente=fuente,
+            identificador_consultado=identificador_minimizado,
+            metodo="CROMA_API",
+            fecha_consulta=fecha_hoy,
+            vigencia_estado="DESCONOCIDA",
+            resultado="FALLA_FUENTE",
+            referencia_evidencia=f"{fuente}_ERROR:{type(exc).__name__}",
+        )
+    )
+    return True
+
+
 class ControlPrevioService:
     """Seam único de aplicación para el control previo de proveedores y su bitácora auditable."""
 
@@ -136,8 +161,15 @@ class ControlPrevioService:
         self._today = today or date.today
         self._bitacora = BitacoraAuditable()
         self._validaciones: dict[str, ValidacionProveedorDTO] = {}
+        self._documentos_consulta: dict[str, str] = {}
         self._politicas_tope: list[PoliticaTopeIndividualDTO] = []
         self._asignaciones_acumuladas: dict[tuple[str, str], int] = {}
+
+    def _doc_limpio_para(self, validacion: ValidacionProveedorDTO) -> str:
+        return self._documentos_consulta.get(
+            validacion.validacion_id,
+            re.sub(r"\D", "", validacion.proveedor_documento),
+        )
 
     def iniciar_validacion(self, req: CrearValidacionRequest) -> ValidacionProveedorDTO:
         validacion_id = f"VAL-{uuid4().hex[:12].upper()}"
@@ -175,6 +207,8 @@ class ControlPrevioService:
             regimen_aplicable, ctx.modalidad
         )
         motivos_pendientes = [*motivos_regimen, _MOTIVO_VERIFICACION_PENDIENTE]
+        doc_limpio = re.sub(r"\D", "", req.proveedor_documento)
+        identificador_minimizado = _minimizar_identificador(doc_limpio)
 
         entrada = self._bitacora.registrar(
             fecha=self._today().isoformat(),
@@ -183,7 +217,7 @@ class ControlPrevioService:
             validacion_id=validacion_id,
             resumen=(
                 f"Inicio de validación para proveedor {req.proveedor_id} "
-                f"({req.proveedor_documento}): estado_regimen={estado_regimen}, "
+                f"({identificador_minimizado}): estado_regimen={estado_regimen}, "
                 f"regimen_aplicable={regimen_aplicable}."
             ),
             evidencia_ref=fundamento or "SIN_FUNDAMENTO_DECLARADO",
@@ -192,7 +226,7 @@ class ControlPrevioService:
         validacion = ValidacionProveedorDTO(
             validacion_id=validacion_id,
             proveedor_id=req.proveedor_id,
-            proveedor_documento=req.proveedor_documento,
+            proveedor_documento=identificador_minimizado,
             contexto=ctx,
             estado_regimen=estado_regimen,
             regimen_aplicable=regimen_aplicable,
@@ -206,6 +240,7 @@ class ControlPrevioService:
             historial_resoluciones=[],
             bitacora_seqs=[entrada.seq],
         )
+        self._documentos_consulta[validacion_id] = doc_limpio
         self._validaciones[validacion_id] = validacion
         return validacion
 
@@ -329,7 +364,7 @@ class ControlPrevioService:
             self._validaciones[validacion_id] = actualizada
             return actualizada
 
-        doc_limpio = re.sub(r"\D", "", actual.proveedor_documento)
+        doc_limpio = self._doc_limpio_para(actual)
         identificador_minimizado = _minimizar_identificador(doc_limpio)
         motivos_pendientes: list[str] = []
         alertas_no_bloqueantes = list(actual.alertas_no_bloqueantes)
@@ -637,7 +672,7 @@ class ControlPrevioService:
     def _con_margen_actualizado(
         self, validacion: ValidacionProveedorDTO
     ) -> ValidacionProveedorDTO:
-        doc_limpio = re.sub(r"\D", "", validacion.proveedor_documento)
+        doc_limpio = self._doc_limpio_para(validacion)
         acumulado = self._asignaciones_acumuladas.get(
             (validacion.contexto.emergencia_id, doc_limpio), 0
         )
@@ -673,11 +708,15 @@ class ControlPrevioService:
         if not motivo:
             raise ValueError("El motivo de la política es obligatorio.")
         try:
-            date.fromisoformat(vigente_desde)
+            fecha_vigencia = date.fromisoformat(vigente_desde)
         except ValueError as exc:
             raise ValueError(
                 f"Fecha 'vigente_desde' inválida ({vigente_desde}); use formato yyyy-mm-dd."
             ) from exc
+        if fecha_vigencia < self._today():
+            raise ValueError(
+                "La fecha de vigencia de la política debe ser igual o posterior a la fecha actual (cambio prospectivo)."
+            )
 
         if any(p.version == version for p in self._politicas_tope):
             raise ValueError(f"La versión de política '{version}' ya se encuentra registrada.")
@@ -729,7 +768,7 @@ class ControlPrevioService:
         for vid, val in list(self._validaciones.items()):
             if (
                 val.contexto.emergencia_id == emergencia_id
-                and re.sub(r"\D", "", val.proveedor_documento) == doc_limpio
+                and self._doc_limpio_para(val) == doc_limpio
             ):
                 self._validaciones[vid] = self._con_margen_actualizado(val)
 
@@ -787,7 +826,7 @@ class ControlPrevioService:
             self._validaciones[validacion_id] = actualizada
             return actualizada
 
-        doc_limpio = re.sub(r"\D", "", actual.proveedor_documento)
+        doc_limpio = self._doc_limpio_para(actual)
         identificador_minimizado = _minimizar_identificador(doc_limpio)
         motivos_pendientes: list[str] = []
         senales_riesgo: list[str] = []
@@ -809,21 +848,14 @@ class ControlPrevioService:
             res_profile, res_sanctions, res_pep = resultados
 
             if isinstance(res_profile, BaseException):
-                falla_fuente = True
-                _append_unique(
-                    motivos_pendientes,
-                    "Falla al consultar perfil en SECOP; requiere verificación manual.",
-                )
-                consultas_nuevas.append(
-                    RegistroConsultaLegalDTO(
-                        fuente="SECOP_PERFIL",
-                        identificador_consultado=identificador_minimizado,
-                        metodo="CROMA_API",
-                        fecha_consulta=fecha_hoy,
-                        vigencia_estado="DESCONOCIDA",
-                        resultado="FALLA_FUENTE",
-                        referencia_evidencia=f"SECOP_PERFIL_ERROR:{type(res_profile).__name__}",
-                    )
+                falla_fuente = _registrar_falla_fuente_trayectoria(
+                    fuente="SECOP_PERFIL",
+                    motivo="Falla al consultar perfil en SECOP; requiere verificación manual.",
+                    identificador_minimizado=identificador_minimizado,
+                    fecha_hoy=fecha_hoy,
+                    exc=res_profile,
+                    motivos_pendientes=motivos_pendientes,
+                    consultas_nuevas=consultas_nuevas,
                 )
             else:
                 as_contractor = res_profile.get("as_contractor")
@@ -852,21 +884,14 @@ class ControlPrevioService:
                 )
 
             if isinstance(res_sanctions, BaseException):
-                falla_fuente = True
-                _append_unique(
-                    motivos_pendientes,
-                    "Falla al consultar sanciones en SECOP; requiere verificación manual.",
-                )
-                consultas_nuevas.append(
-                    RegistroConsultaLegalDTO(
-                        fuente="SECOP_SANCIONES",
-                        identificador_consultado=identificador_minimizado,
-                        metodo="CROMA_API",
-                        fecha_consulta=fecha_hoy,
-                        vigencia_estado="DESCONOCIDA",
-                        resultado="FALLA_FUENTE",
-                        referencia_evidencia=f"SECOP_SANCIONES_ERROR:{type(res_sanctions).__name__}",
-                    )
+                falla_fuente = _registrar_falla_fuente_trayectoria(
+                    fuente="SECOP_SANCIONES",
+                    motivo="Falla al consultar sanciones en SECOP; requiere verificación manual.",
+                    identificador_minimizado=identificador_minimizado,
+                    fecha_hoy=fecha_hoy,
+                    exc=res_sanctions,
+                    motivos_pendientes=motivos_pendientes,
+                    consultas_nuevas=consultas_nuevas,
                 )
             else:
                 raw_results = res_sanctions.get("results")
@@ -889,21 +914,14 @@ class ControlPrevioService:
                     )
 
             if isinstance(res_pep, BaseException):
-                falla_fuente = True
-                _append_unique(
-                    motivos_pendientes,
-                    "Falla al consultar fuente PEP; requiere verificación manual.",
-                )
-                consultas_nuevas.append(
-                    RegistroConsultaLegalDTO(
-                        fuente="PEP",
-                        identificador_consultado=identificador_minimizado,
-                        metodo="CROMA_API",
-                        fecha_consulta=fecha_hoy,
-                        vigencia_estado="DESCONOCIDA",
-                        resultado="FALLA_FUENTE",
-                        referencia_evidencia=f"PEP_ERROR:{type(res_pep).__name__}",
-                    )
+                falla_fuente = _registrar_falla_fuente_trayectoria(
+                    fuente="PEP",
+                    motivo="Falla al consultar fuente PEP; requiere verificación manual.",
+                    identificador_minimizado=identificador_minimizado,
+                    fecha_hoy=fecha_hoy,
+                    exc=res_pep,
+                    motivos_pendientes=motivos_pendientes,
+                    consultas_nuevas=consultas_nuevas,
                 )
             else:
                 # Minimización: nunca almacenar payloads crudos de PEP ni PII de terceros.
@@ -1042,6 +1060,10 @@ class ControlPrevioService:
             raise ValueError("El motivo de la Revisión Humana es obligatorio.")
         if not evidencia_ref:
             raise ValueError("La referencia de evidencia oficial ('evidencia_ref') es obligatoria.")
+        if actual.estado_regimen != "DEFINIDO":
+            raise ValueError(
+                "No se puede resolver Revisión Humana sin Régimen Contractual DEFINIDO."
+            )
 
         hoy = self._today()
         fecha_resolucion = req.fecha.strip() if req.fecha and req.fecha.strip() else hoy.isoformat()
@@ -1054,47 +1076,28 @@ class ControlPrevioService:
         nuevo_estado: EstadoValidacion
 
         if req.decision in ("VALIDADO", "VALIDADO CON TOPE REDUCIDO"):
-            if actual.estado_regimen != "DEFINIDO":
-                raise ValueError(
-                    "No se puede habilitar un proveedor sin Régimen Contractual DEFINIDO."
-                )
             if actual.bloqueo_duro_legal:
                 raise ValueError(
                     "No se puede habilitar un proveedor con Bloqueo Duro legal confirmado."
                 )
-            if not actual.verificacion_legal_limpia:
-                raise ValueError(
-                    "No se puede habilitar un proveedor sin verificación legal limpia."
-                )
-            consultas_no_resueltas = [
-                c
-                for c in actual.consultas_legales
-                if c.resultado in {"FALLA_FUENTE", "NO_ENCONTRADO", "IDENTIDAD_AMBIGUA"}
-            ]
-            if consultas_no_resueltas and not evidencia_ref:
-                raise ValueError(
-                    "Subsisten consultas con falla o ambigüedad sin evidencia oficial explícita."
-                )
 
-            politica = self._politica_vigente_para(hoy)
+            politica_vigente = self._politica_vigente_para(hoy)
+            if politica_vigente is None:
+                raise ValueError(
+                    "No existe política versionada vigente para resolver la validación."
+                )
+            politica_version_aplicada = politica_vigente.version
             if req.decision == "VALIDADO CON TOPE REDUCIDO":
-                if politica is None:
-                    raise ValueError(
-                        "No existe política versionada vigente para fijar Tope Individual reducido."
-                    )
                 if req.criterio_tope_reducido is None:
                     raise ValueError(
                         "Se requiere 'criterio_tope_reducido' para VALIDADO CON TOPE REDUCIDO."
                     )
-                politica_version_aplicada = politica.version
                 tope_individual_cop = (
-                    politica.tope_inscripcion_tardia_cop
+                    politica_vigente.tope_inscripcion_tardia_cop
                     if req.criterio_tope_reducido == "INSCRIPCION_TARDIA"
-                    else politica.tope_trayectoria_limitada_cop
+                    else politica_vigente.tope_trayectoria_limitada_cop
                 )
             else:
-                if politica is not None and politica_version_aplicada is None:
-                    politica_version_aplicada = politica.version
                 tope_individual_cop = None
 
             nuevo_estado = req.decision

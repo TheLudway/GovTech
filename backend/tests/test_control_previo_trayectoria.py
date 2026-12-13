@@ -72,7 +72,7 @@ def _rues_activa(
 def _politica_req(
     *,
     version: str = "v1",
-    vigente_desde: str = "2026-12-01",
+    vigente_desde: str = "2026-12-12",
     umbral_antiguedad_dias: int = 365,
     minimo_contratos_acreditados: int = 3,
     tope_inscripcion_tardia_cop: int = 80_000_000,
@@ -441,7 +441,8 @@ async def test_resolucion_humana_motivada_y_guardas_legales() -> None:
             json=_politica_req(version="v1", tope_trayectoria_limitada_cop=90_000_000).model_dump(),
         )
 
-        # 1) Caso con verificación legal fallida (RUES no encontrado -> verificacion_legal_limpia=False)
+        # 1) Caso con falla/no-match RUES (verificacion_legal_limpia=False, sin bloqueo duro):
+        # el Coordinador puede resolverlo manualmente con evidencia oficial (evidencia_ref).
         res_init_1 = await client.post(
             "/api/control-previo/validaciones",
             json=CrearValidacionRequest(
@@ -456,20 +457,7 @@ async def test_resolucion_humana_motivada_y_guardas_legales() -> None:
             json=VerificarLegalRequest(tiene_rup=False).model_dump(),
         )
         assert res_verif_1.json()["verificacion_legal_limpia"] is False
-
-        # Guarda: no puede emitir VALIDADO ni VALIDADO CON TOPE REDUCIDO (422)
-        for decision, criterio in [("VALIDADO", None), ("VALIDADO CON TOPE REDUCIDO", "TRAYECTORIA_LIMITADA")]:
-            res_err = await client.post(
-                f"/api/control-previo/validaciones/{val_1_id}/resolver-revision-humana",
-                json=ResolverRevisionHumanaRequest(
-                    responsable="Coordinador Legal",
-                    decision=decision,
-                    motivo="Intento de habilitar sin verificación legal",
-                    evidencia_ref="ACTA-ERR-01",
-                    criterio_tope_reducido=criterio,
-                ).model_dump(),
-            )
-            assert res_err.status_code == 422
+        assert res_verif_1.json()["bloqueo_duro_legal"] is False
 
         # Guarda: no puede emitir RECHAZADO sin confirmar_inhabilidad_o_falsedad=True (422)
         res_err_rechazo = await client.post(
@@ -483,6 +471,54 @@ async def test_resolucion_humana_motivada_y_guardas_legales() -> None:
             ).model_dump(),
         )
         assert res_err_rechazo.status_code == 422
+
+        # Puede resolver manualmente con evidencia_ref oficial cuando no hay bloqueo_duro_legal
+        res_manual_ok = await client.post(
+            f"/api/control-previo/validaciones/{val_1_id}/resolver-revision-humana",
+            json=ResolverRevisionHumanaRequest(
+                responsable="Coordinador Legal",
+                decision="VALIDADO CON TOPE REDUCIDO",
+                motivo="Certificado RUES verificado manualmente en cámara de comercio",
+                evidencia_ref="CERT-CAMARA-2026-01",
+                criterio_tope_reducido="TRAYECTORIA_LIMITADA",
+            ).model_dump(),
+        )
+        assert res_manual_ok.status_code == 200
+        assert res_manual_ok.json()["estado_validacion"] == "VALIDADO CON TOPE REDUCIDO"
+        assert res_manual_ok.json()["politica_version_aplicada"] == "v1"
+
+        # Guarda: con bloqueo_duro_legal=True nunca puede emitir VALIDADO ni VALIDADO CON TOPE REDUCIDO (422)
+        res_init_bloqueo = await client.post(
+            "/api/control-previo/validaciones",
+            json=CrearValidacionRequest(
+                proveedor_id="PROV-BLOQUEO",
+                proveedor_documento=f"NIT {nit_pendiente_legal}",
+                contexto=_contexto(),
+            ).model_dump(),
+        )
+        val_bloqueo_id = res_init_bloqueo.json()["validacion_id"]
+        res_verif_bloqueo = await client.post(
+            f"/api/control-previo/validaciones/{val_bloqueo_id}/verificar-legal",
+            json=VerificarLegalRequest(
+                tiene_rup=False,
+                falsedad_documental_confirmada=True,
+                evidencia_falsedad_ref="ACTA-FALSEDAD-01",
+            ).model_dump(),
+        )
+        assert res_verif_bloqueo.json()["bloqueo_duro_legal"] is True
+
+        for decision, criterio in [("VALIDADO", None), ("VALIDADO CON TOPE REDUCIDO", "TRAYECTORIA_LIMITADA")]:
+            res_err = await client.post(
+                f"/api/control-previo/validaciones/{val_bloqueo_id}/resolver-revision-humana",
+                json=ResolverRevisionHumanaRequest(
+                    responsable="Coordinador Legal",
+                    decision=decision,
+                    motivo="Intento de habilitar con bloqueo duro legal",
+                    evidencia_ref="ACTA-ERR-01",
+                    criterio_tope_reducido=criterio,
+                ).model_dump(),
+            )
+            assert res_err.status_code == 422
 
         # 2) Caso con verificación legal limpia pero señal contextual (PEP + constitución reciente)
         val_2_id = await _crear_y_verificar_legal_limpia(
@@ -664,7 +700,7 @@ async def test_versionamiento_prospectivo_de_politica_no_reescribe_decisiones_pa
             "/api/control-previo/politicas-tope",
             json=_politica_req(
                 version="v1",
-                vigente_desde="2026-12-01",
+                vigente_desde="2026-12-12",
                 tope_trayectoria_limitada_cop=100_000_000,
             ).model_dump(),
         )
@@ -809,3 +845,131 @@ async def test_service_seam_directo_y_error_404_en_rutas() -> None:
             ).model_dump(),
         )
         assert res_404_res.status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_hallazgos_code_review_pii_politica_prospectiva_regimen_y_rol_coordinador() -> None:
+    fake = FakeCromaGateway(
+        rues_by_nit={"1098765432": _rues_activa(nit="1098765432")},
+    )
+    app = create_app(croma_gateway=fake, today=date(2026, 12, 12))
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=app),
+        base_url="http://test",
+    ) as client:
+        # 1) Minimización de PII desde iniciar_validacion (DTO y bitácora)
+        res_pn = await client.post(
+            "/api/control-previo/validaciones",
+            json=CrearValidacionRequest(
+                proveedor_id="PROV-PN-PII",
+                proveedor_documento="CC 1098765432",
+                contexto=_contexto(regimen_declarado="SIN_DETERMINAR", fundamento_regimen=None),
+            ).model_dump(),
+        )
+        assert res_pn.status_code == 201
+        body_pn = res_pn.json()
+        val_pn_id = body_pn["validacion_id"]
+        assert body_pn["proveedor_documento"] == "***5432"
+        assert "1098765432" not in str(body_pn)
+
+        res_bitacora = await client.get("/api/control-previo/bitacora")
+        assert res_bitacora.status_code == 200
+        assert "1098765432" not in str(res_bitacora.json())
+
+        # 2) Política retrospectiva rechazada (422)
+        res_retro = await client.post(
+            "/api/control-previo/politicas-tope",
+            json=_politica_req(version="v-retro", vigente_desde="2026-12-11").model_dump(),
+        )
+        assert res_retro.status_code == 422
+
+        # 3) Protección de rol COORDINADOR en endpoints exclusivos (403 para ACTOR/AUDITOR)
+        for rol in ("ACTOR", "AUDITOR"):
+            r1 = await client.post(
+                f"/api/control-previo/validaciones/{val_pn_id}/resolver-regimen",
+                headers={"X-Usuario-Rol": rol},
+                json={
+                    "responsable": "Alguien",
+                    "regimen_aplicable": "LEY_1523_DERECHO_PRIVADO",
+                    "fundamento": "Art. 66",
+                    "motivo": "Intento sin rol",
+                    "evidencia_ref": "ACTA-1",
+                },
+            )
+            assert r1.status_code == 403
+
+            r2 = await client.post(
+                "/api/control-previo/politicas-tope",
+                headers={"X-Usuario-Rol": rol},
+                json=_politica_req(version="v-unauth").model_dump(),
+            )
+            assert r2.status_code == 403
+
+            r3 = await client.post(
+                f"/api/control-previo/validaciones/{val_pn_id}/resolver-revision-humana",
+                headers={"X-Usuario-Rol": rol},
+                json=ResolverRevisionHumanaRequest(
+                    responsable="Alguien",
+                    decision="RECHAZADO",
+                    motivo="Intento sin rol",
+                    evidencia_ref="ACTA-2",
+                    confirmar_inhabilidad_o_falsedad=True,
+                ).model_dump(),
+            )
+            assert r3.status_code == 403
+
+        # 4) resolver_revision_humana exige estado_regimen == DEFINIDO incluso para RECHAZADO
+        res_sin_reg = await client.post(
+            f"/api/control-previo/validaciones/{val_pn_id}/resolver-revision-humana",
+            json=ResolverRevisionHumanaRequest(
+                responsable="Coordinador",
+                decision="RECHAZADO",
+                motivo="Intento sin régimen definido",
+                evidencia_ref="ACTA-3",
+                confirmar_inhabilidad_o_falsedad=True,
+            ).model_dump(),
+        )
+        assert res_sin_reg.status_code == 422
+
+        # 5) Resolver régimen y probar que VALIDADO exige política vigente y registra su versión
+        res_reg_ok = await client.post(
+            f"/api/control-previo/validaciones/{val_pn_id}/resolver-regimen",
+            json={
+                "responsable": "Coordinador",
+                "regimen_aplicable": "LEY_1523_DERECHO_PRIVADO",
+                "fundamento": "Art. 66 Ley 1523 de 2012",
+                "motivo": "Régimen definido",
+                "evidencia_ref": "ACTA-REG-01",
+            },
+        )
+        assert res_reg_ok.status_code == 200
+
+        res_sin_pol = await client.post(
+            f"/api/control-previo/validaciones/{val_pn_id}/resolver-revision-humana",
+            json=ResolverRevisionHumanaRequest(
+                responsable="Coordinador",
+                decision="VALIDADO",
+                motivo="Sin política vigente",
+                evidencia_ref="ACTA-4",
+            ).model_dump(),
+        )
+        assert res_sin_pol.status_code == 422
+
+        res_pol_ok = await client.post(
+            "/api/control-previo/politicas-tope",
+            json=_politica_req(version="v-prospectiva", vigente_desde="2026-12-12").model_dump(),
+        )
+        assert res_pol_ok.status_code == 201
+
+        res_val_ok = await client.post(
+            f"/api/control-previo/validaciones/{val_pn_id}/resolver-revision-humana",
+            json=ResolverRevisionHumanaRequest(
+                responsable="Coordinador",
+                decision="VALIDADO",
+                motivo="Habilitado con política vigente",
+                evidencia_ref="ACTA-5",
+            ).model_dump(),
+        )
+        assert res_val_ok.status_code == 200
+        assert res_val_ok.json()["politica_version_aplicada"] == "v-prospectiva"
