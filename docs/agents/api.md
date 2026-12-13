@@ -29,6 +29,14 @@ first real one. Mixing these up breaks tests or silently loses data on restart:
   entrypoint at the bottom of `main.py` passes a real file path
   (`backend/data/actores.db`, gitignored). If a future module needs the same kind of
   real persistence, follow this shape rather than reinventing a fourth one.
+- **Rubros y Topes** (`rubros.py`, `RubroRepository`/`RubroService`, #26): same SQLite
+  shape as Actores, but its Tope/Cupo Disponible/estado are never persisted — they're
+  recomputed on every read from the stored `porcentaje_pb`/`asignado` against the
+  *live* Bolsa Total, fetched through an injected `obtener_bolsa_total: Callable[[str],
+  int]` that `create_app()` wires to `ActorService.obtener_bolsa_total(...)`. This is
+  the first cross-module live read between two SQLite-backed services; if a future
+  module needs the same kind of dependency, inject a narrow callable like this one
+  rather than reaching into the other service's repository directly.
 
 ## CROMA only ever gives you one page — and it truncates silently
 
