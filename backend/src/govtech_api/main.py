@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import asyncio
+import sqlite3
 from collections.abc import Callable
 from datetime import UTC, date, datetime
+from pathlib import Path as FilePath
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException, Path, Query
 
+from govtech_api.actores import ActorRepository, ActorService
+from govtech_api.actores_routes import create_actores_router
 from govtech_api.bidders_enrichment import obtener_detalle_proceso_y_bidders
 from govtech_api.bitacora import BitacoraAuditable
 from govtech_api.bitacora_routes import create_bitacora_router
@@ -39,6 +43,7 @@ def create_app(
     today: date | None = None,
     bitacora: BitacoraAuditable | None = None,
     ahora: Callable[[], datetime] | None = None,
+    actor_db_path: str | None = None,
 ) -> FastAPI:
     # Una sola Bitácora Auditable por aplicación: la comparten Control Previo y el resto de módulos.
     bitacora_unica = bitacora if bitacora is not None else BitacoraAuditable()
@@ -323,6 +328,26 @@ def create_app(
 
         return respuesta
 
+    # Actores y Compromiso Presupuestal: persistencia real en SQLite, no en memoria del proceso.
+    # El parámetro por defecto (":memory:") mantiene aislados los tests; el entrypoint de
+    # producción al final de este módulo pasa una ruta de archivo real.
+    _actor_db_path = actor_db_path or ":memory:"
+    if _actor_db_path != ":memory:":
+        FilePath(_actor_db_path).parent.mkdir(parents=True, exist_ok=True)
+    actor_repo = ActorRepository(sqlite3.connect(_actor_db_path, check_same_thread=False))
+    actor_service_holder: dict[str, ActorService] = {}
+
+    def resolve_actor_service() -> ActorService:
+        if "instance" not in actor_service_holder:
+            actor_service_holder["instance"] = ActorService(
+                repo=actor_repo,
+                today=get_today,
+                bitacora=bitacora_unica,
+            )
+        return actor_service_holder["instance"]
+
+    application.include_router(create_actores_router(resolve_actor_service))
+
     # Control previo existente
     service_holder: dict[str, ControlPrevioService] = {}
 
@@ -348,4 +373,4 @@ def create_app(
     return application
 
 
-app = create_app()
+app = create_app(actor_db_path="data/actores.db")
