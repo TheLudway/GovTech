@@ -23,6 +23,8 @@ from govtech_api.pdf_schemas import (
     ResultadoValidacion,
     RespuestaProcesamientoPDF,
 )
+from govtech_api.rubros import RubroRepository, RubroService
+from govtech_api.rubros_routes import create_rubros_router
 from govtech_api.schemas import (
     ListadoProcesosEmergenciaResponse,
     DetalleProcesoBiddersResponse,
@@ -42,6 +44,7 @@ def create_app(
     bitacora: BitacoraAuditable | None = None,
     ahora: Callable[[], datetime] | None = None,
     actor_db_path: str | None = None,
+    rubro_db_path: str | None = None,
 ) -> FastAPI:
     # Una sola Bitácora Auditable por aplicación: la comparten Control Previo y el resto de módulos.
     bitacora_unica = bitacora if bitacora is not None else BitacoraAuditable()
@@ -343,6 +346,25 @@ def create_app(
 
     application.include_router(create_actores_router(resolve_actor_service))
 
+    # Rubros y Topes: su Tope depende en vivo de la Bolsa Total de Actores (#24), no de un valor
+    # simulado. Misma persistencia real en SQLite que Actores, no en memoria ni en el navegador.
+    rubro_repo = RubroRepository.conectar(rubro_db_path or ":memory:")
+    rubro_service_holder: dict[str, RubroService] = {}
+
+    def resolve_rubro_service() -> RubroService:
+        if "instance" not in rubro_service_holder:
+            rubro_service_holder["instance"] = RubroService(
+                repo=rubro_repo,
+                obtener_bolsa_total=lambda emergencia_id: resolve_actor_service()
+                .obtener_bolsa_total(emergencia_id)
+                .bolsa_total_cop,
+                today=get_today,
+                bitacora=bitacora_unica,
+            )
+        return rubro_service_holder["instance"]
+
+    application.include_router(create_rubros_router(resolve_rubro_service))
+
     # Control previo existente
     service_holder: dict[str, ControlPrevioService] = {}
 
@@ -368,4 +390,4 @@ def create_app(
     return application
 
 
-app = create_app(actor_db_path="data/actores.db")
+app = create_app(actor_db_path="data/actores.db", rubro_db_path="data/rubros.db")
